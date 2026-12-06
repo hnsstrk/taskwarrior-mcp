@@ -14,6 +14,7 @@ A complete [Taskwarrior](https://taskwarrior.org/) integration for [Claude Code]
 - **Auto-Skill** -- Activates automatically when context involves tasks, todos, or deadlines
 - **Hooks** -- Visual feedback after write operations
 - **Shell-Injection Prevention** -- Pydantic validation on all inputs, `subprocess` with `shell=False`
+- **Filter Injection Prevention** -- `filter_expr` may not contain Taskwarrior commands (`delete`, `execute`, …) or `rc` overrides; command abbreviations are disabled
 - **Taskwarrior 2.x and 3.x** -- Supports both major versions
 
 ## Prerequisites

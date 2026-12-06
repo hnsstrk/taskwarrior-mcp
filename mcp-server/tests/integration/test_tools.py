@@ -131,7 +131,24 @@ class TestMutationResults:
 
 
 @requires_taskwarrior
-class TestExportFilters:
+class TestFilterInjection:
+    """Ein Filter darf in echtem Taskwarrior nichts verändern."""
+
+    def test_command_word_rejected_and_nothing_deleted(self, isolated_client: TaskwarriorClient):
+        isolated_client.add_task("Opfer")
+        with pytest.raises(TaskwarriorError):
+            isolated_client.split_filter("Opfer delete")
+        assert len(isolated_client.export_tasks(["status:pending"])) == 1
+
+    def test_abbreviated_command_does_not_run(self, isolated_client: TaskwarriorClient):
+        isolated_client.add_task("Opfer")
+        # "del" ist kein gesperrtes Wort, darf aber dank abbreviation.minimum nicht löschen
+        isolated_client.export_tasks(["Opfer", "del", "status:pending"])
+        assert len(isolated_client.export_tasks(["status:pending"])) == 1
+
+    def test_command_list_loaded(self, isolated_client: TaskwarriorClient):
+        assert {"delete", "execute", "list"} <= isolated_client.commands
+
     """Tests für export_tasks mit verschiedenen Filtern."""
 
     def test_export_empty_returns_list(self, isolated_client: TaskwarriorClient):

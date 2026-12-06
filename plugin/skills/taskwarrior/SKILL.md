@@ -38,6 +38,8 @@ description.contains:meeting  # Beschreibung enthält Text
 project.not:Work      # Nicht in Projekt Work
 ```
 
+Befehlswörter (`delete`, `done`, `list` …) und `rc`-Angaben sind im Filter gesperrt. Für eine Textsuche nach so einem Wort `description.contains:<wort>` verwenden.
+
 ## Datumsformate
 
 | Format | Bedeutung |

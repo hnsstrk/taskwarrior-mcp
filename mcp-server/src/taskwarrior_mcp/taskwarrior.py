@@ -2,6 +2,7 @@
 
 import json
 import logging
+import shlex
 import shutil
 import subprocess
 
@@ -27,7 +28,16 @@ class TaskwarriorClient:
         "rc.confirmation=no",
         "rc.bulk=0",
         "rc.json.array=on",
+        # Keine abgekürzten Befehle: sonst wird ein Filterwort wie "del" zu "delete"
+        "rc.abbreviation.minimum=100",
     ]
+
+    # Befehle, die im Filter nie vorkommen dürfen — auch falls "_commands" versagt
+    _ALWAYS_BLOCKED = frozenset({
+        "add", "annotate", "append", "config", "context", "delete", "denotate",
+        "done", "duplicate", "edit", "execute", "import", "log", "modify",
+        "prepend", "purge", "start", "stop", "synchronize", "sync", "undo",
+    })
 
     def __init__(self, settings: Settings) -> None:
         self.task_bin = settings.task_binary
@@ -36,6 +46,35 @@ class TaskwarriorClient:
         self.timeout = settings.command_timeout
         self.auto_sync = settings.auto_sync
         self._verify_installation()
+        self.commands = self._ALWAYS_BLOCKED | self._load_commands()
+
+    def _load_commands(self) -> frozenset[str]:
+        """Liest alle Befehlsnamen der installierten Taskwarrior-Version."""
+        try:
+            raw = self._run(["_commands"])
+        except TaskwarriorError as exc:
+            logger.warning("Befehlsliste nicht lesbar, nur feste Sperrliste aktiv: %s", exc)
+            return frozenset()
+        return frozenset(line.strip().lower() for line in raw.splitlines() if line.strip())
+
+    def split_filter(self, filter_expr: str) -> list[str]:
+        """Zerlegt einen Filterausdruck und lehnt gefährliche Bestandteile ab.
+
+        Taskwarrior wertet den Filter selbst aus. Ein Befehlswort darin
+        (delete, done, execute …) würde ausgeführt, eine rc-Angabe liest
+        fremde Konfigurationsdateien oder lenkt den Datenordner um.
+        """
+        tokens = shlex.split(filter_expr)  # shlex, NICHT str.split
+        for token in tokens:
+            word = token.strip("()").lower()
+            if word.startswith(("rc.", "rc:", "rc=")):
+                raise TaskwarriorError(f"rc-Überschreibungen sind im Filter nicht erlaubt: '{token}'")
+            if word in self.commands:
+                raise TaskwarriorError(
+                    f"Befehlswort '{token}' ist im Filter nicht erlaubt. "
+                    f"Für eine Textsuche description.contains:{word} verwenden."
+                )
+        return tokens
 
     def _verify_installation(self) -> None:
         """Prüft ob Taskwarrior installiert ist und ermittelt die Version."""

@@ -1,7 +1,6 @@
 """FastMCP Server für Taskwarrior — registriert alle 11 Tools."""
 
 import logging
-import shlex
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -91,7 +90,7 @@ async def task_list(
     tw = _get_tw(ctx)
     filter_args: list[str] = []
     if inp.filter_expr:
-        filter_args.extend(shlex.split(inp.filter_expr))  # ← shlex, NICHT str.split
+        filter_args.extend(tw.split_filter(inp.filter_expr))
     if inp.project:
         filter_args.append(f"project:{inp.project}")
     if inp.tags:

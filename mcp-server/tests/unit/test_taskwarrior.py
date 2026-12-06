@@ -147,8 +147,8 @@ class TestAddTask:
             MagicMock(returncode=0, stdout="[]", stderr=""),
         ]
         client.add_task("Task", project="Arbeit")
-        # call_args_list[0] = _verify_installation, [1] = add, [2] = +LATEST export
-        first_run = mock_subprocess.call_args_list[1]
+        # call_args_list[0] = _verify_installation, [1] = _commands, [2] = add
+        first_run = mock_subprocess.call_args_list[2]
         cmd = first_run.args[0]
         assert "project:Arbeit" in cmd
 
@@ -158,7 +158,7 @@ class TestAddTask:
             MagicMock(returncode=0, stdout="[]", stderr=""),
         ]
         client.add_task("Task", tags=["urgent", "work"])
-        first_run = mock_subprocess.call_args_list[1]
+        first_run = mock_subprocess.call_args_list[2]
         cmd = first_run.args[0]
         assert "+urgent" in cmd
         assert "+work" in cmd
@@ -211,7 +211,29 @@ class TestMutate:
             assert call.kwargs["shell"] is False
 
 
-class TestBuildCommand:
+class TestSplitFilter:
+    """Filterausdrücke dürfen keine Befehle und keine rc-Angaben enthalten."""
+
+    @pytest.mark.parametrize(
+        "expr",
+        ["Opfer delete", "+x done", "execute ls", "(Opfer purge)", "x DELETE", "project:A modify"],
+    )
+    def test_command_words_rejected(self, client: TaskwarriorClient, expr: str):
+        with pytest.raises(TaskwarriorError, match="Befehlswort"):
+            client.split_filter(expr)
+
+    @pytest.mark.parametrize("expr", ["rc:/etc/hosts", "rc.data.location=/tmp", "x RC.hooks=on"])
+    def test_rc_overrides_rejected(self, client: TaskwarriorClient, expr: str):
+        with pytest.raises(TaskwarriorError, match="rc-"):
+            client.split_filter(expr)
+
+    def test_normal_filter_passes(self, client: TaskwarriorClient):
+        expr = "project:Work +urgent due.before:eow description.contains:delete '(a or b)'"
+        assert client.split_filter(expr)[-2] == "description.contains:delete"
+
+    def test_abbreviations_disabled(self, client: TaskwarriorClient):
+        assert "rc.abbreviation.minimum=100" in client._build_command(["export"])
+
     """Tests für _build_command."""
 
     def test_includes_standard_overrides(self, client: TaskwarriorClient):

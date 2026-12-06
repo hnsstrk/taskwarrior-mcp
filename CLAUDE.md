@@ -56,6 +56,7 @@ claude --plugin-dir plugin/
 8. **Agents must run in foreground** — background subagents have no MCP tool access
 9. **`${PLUGIN_DIR}` does not exist** in Claude Code — `.mcp.json` must use `uvx` or absolute paths
 10. **`pydantic-settings` is a separate package** since Pydantic v2
+11. **Taskwarrior-level injection** — `filter_expr` is parsed by Taskwarrior itself. `TaskwarriorClient.split_filter()` rejects command words (from `task _commands` plus a fixed list) and `rc.`/`rc:` overrides; `rc.abbreviation.minimum=100` stops abbreviations like `del` → `delete`. This, not the shell-character block, is what protects against injected filters (`shell=False` means no shell is involved)
 
 ## Key Dependencies
 
