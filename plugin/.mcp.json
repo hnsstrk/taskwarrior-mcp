@@ -3,7 +3,11 @@
     "taskwarrior": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["taskwarrior-mcp"],
+      "args": [
+        "--from",
+        "git+https://github.com/hnsstrk/taskwarrior-mcp#subdirectory=mcp-server",
+        "taskwarrior-mcp"
+      ],
       "env": {
         "TW_MCP_LOG_LEVEL": "WARNING"
       }

@@ -68,12 +68,17 @@ class TaskwarriorClient:
         cmd.extend(args)
         return cmd
 
-    def _run(self, args: list[str]) -> str:
+    def _run(self, args: list[str], require_match: bool = False) -> str:
         """Führt einen Taskwarrior-Befehl aus und gibt stdout zurück.
 
         WICHTIG: shell=False ist Pflicht. Niemals shell=True verwenden.
-        Exit-Code 1 = "no matching tasks" — kein Fehler.
+        Exit-Code 1 = "no matching tasks" — bei Abfragen kein Fehler.
         Nur Exit-Code ≥2 ist ein tatsächlicher Fehler.
+
+        require_match=True gilt für Änderungen an einer bestimmten Task: Dort
+        heißt Exit-Code 1, dass nichts geändert wurde (UUID unbekannt, Task
+        schon erledigt o. ä.). Das wird als Fehler gemeldet statt still
+        verschluckt.
         """
         cmd = self._build_command(args)
         logger.debug("Ausführen: %s", cmd)
@@ -87,6 +92,10 @@ class TaskwarriorClient:
                 check=False,
             )
             # Exit-Code 1 = "no matching tasks" — kein Fehler
+            if result.returncode == 1 and require_match:
+                raise TaskwarriorError(
+                    result.stderr.strip() or "Keine passende Task gefunden, nichts geändert"
+                )
             if result.returncode == 1 and result.stderr.strip():
                 logger.debug("Exit-Code 1 mit stderr: %s", result.stderr.strip())
             if result.returncode >= 2:
@@ -130,6 +139,7 @@ class TaskwarriorClient:
             else:
                 args.append(f"{key}:{value}")
         self._run(args)
+        self._sync_if_enabled()
         # UUID des neu erstellten Tasks via +LATEST abrufen
         tasks = self.export_tasks(["+LATEST", "limit:1"])
         if tasks:
@@ -145,7 +155,7 @@ class TaskwarriorClient:
 
     def modify_task(self, uuid: str, **attrs) -> dict:
         """Ändert Attribute eines Tasks und gibt den aktualisierten Task zurück."""
-        args = [uuid, "modify"]
+        args = ["modify"]
         for key, value in attrs.items():
             if value is None:
                 continue
@@ -155,32 +165,39 @@ class TaskwarriorClient:
                 args.extend(f"-{tag}" for tag in value)
             else:
                 args.append(f"{key}:{value}")
-        self._run(args)
-        return self.get_task(uuid)
+        return self._mutate(uuid, args)
 
-    def complete_task(self, uuid: str) -> str:
-        """Markiert einen Task als erledigt."""
-        result = self._run([uuid, "done"]).strip()
-        if self.auto_sync:
-            self._sync_silent()
-        return result
+    def complete_task(self, uuid: str) -> dict:
+        """Markiert einen Task als erledigt und gibt ihn zurück."""
+        return self._mutate(uuid, ["done"])
 
-    def delete_task(self, uuid: str) -> str:
-        """Löscht einen Task."""
-        result = self._run([uuid, "delete"]).strip()
-        if self.auto_sync:
-            self._sync_silent()
-        return result
+    def delete_task(self, uuid: str) -> dict:
+        """Löscht einen Task und gibt ihn zurück (Status 'deleted')."""
+        return self._mutate(uuid, ["delete"])
 
     def start_task(self, uuid: str) -> dict:
         """Startet die Zeiterfassung für einen Task."""
-        self._run([uuid, "start"])
-        return self.get_task(uuid)
+        return self._mutate(uuid, ["start"])
 
     def stop_task(self, uuid: str) -> dict:
         """Stoppt die Zeiterfassung für einen Task."""
-        self._run([uuid, "stop"])
+        return self._mutate(uuid, ["stop"])
+
+    def _mutate(self, uuid: str, command: list[str]) -> dict:
+        """Ändert genau eine Task und gibt sie danach zurück.
+
+        Ein Exit-Code 1 bedeutet hier, dass nichts geändert wurde, und wird
+        als Fehler gemeldet. Mit rc.verbose=nothing schreibt Taskwarrior
+        keine Bestätigung; deshalb liefert die Methode die Task selbst.
+        """
+        self._run([uuid, *command], require_match=True)
+        self._sync_if_enabled()
         return self.get_task(uuid)
+
+    def _sync_if_enabled(self) -> None:
+        """Synchronisiert nach Schreiboperationen, wenn TW_MCP_AUTO_SYNC gesetzt ist."""
+        if self.auto_sync:
+            self._sync_silent()
 
     def _sync_silent(self) -> None:
         """Führt task sync durch, ignoriert Fehler (z.B. kein Server konfiguriert)."""

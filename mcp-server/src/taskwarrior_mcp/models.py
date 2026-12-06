@@ -104,7 +104,7 @@ class TaskModifyInput(BaseModel):
     """Parameter für task_modify."""
 
     uuid: str = Field(min_length=8)
-    description: str | None = Field(default=None, max_length=4096)
+    description: str | None = Field(default=None, min_length=1, max_length=4096)
     project: str | None = Field(default=None, max_length=256)
     priority: str | None = Field(default=None)
     due: str | None = Field(default=None, max_length=64)
@@ -129,8 +129,9 @@ class TaskModifyInput(BaseModel):
     @field_validator("priority")
     @classmethod
     def valid_priority(cls, v: str | None) -> str | None:
-        if v is not None and v not in _VALID_PRIORITIES:
-            raise ValueError(f"Priority muss H, M oder L sein, nicht '{v}'")
+        # Leerer String entfernt die Priorität
+        if v is not None and v != "" and v not in _VALID_PRIORITIES:
+            raise ValueError(f"Priority muss H, M, L oder leer sein, nicht '{v}'")
         return v
 
     @field_validator("tags_add", "tags_remove", mode="before")

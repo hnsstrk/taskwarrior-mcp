@@ -96,6 +96,41 @@ class TestCRUDCycle:
 
 
 @requires_taskwarrior
+class TestMutationResults:
+    """Schreib-Tools liefern die Task zurück und melden Fehlschläge."""
+
+    def test_complete_returns_completed_task(self, isolated_client: TaskwarriorClient):
+        uuid = isolated_client.add_task("Erledigen")["uuid"]
+        done = isolated_client.complete_task(uuid)
+        assert done["uuid"] == uuid
+        assert done["status"] == "completed"
+
+    def test_delete_returns_deleted_task(self, isolated_client: TaskwarriorClient):
+        uuid = isolated_client.add_task("Weg damit")["uuid"]
+        assert isolated_client.delete_task(uuid)["status"] == "deleted"
+
+    def test_complete_twice_raises(self, isolated_client: TaskwarriorClient):
+        uuid = isolated_client.add_task("Zweimal erledigen")["uuid"]
+        isolated_client.complete_task(uuid)
+        with pytest.raises(TaskwarriorError):
+            isolated_client.complete_task(uuid)
+
+    def test_complete_unknown_uuid_raises(self, isolated_client: TaskwarriorClient):
+        with pytest.raises(TaskwarriorError):
+            isolated_client.complete_task("deadbeef")
+
+    def test_modify_without_change_is_no_error(self, isolated_client: TaskwarriorClient):
+        uuid = isolated_client.add_task("Gleich bleiben", priority="H")["uuid"]
+        assert isolated_client.modify_task(uuid, priority="H")["priority"] == "H"
+
+    def test_modify_empty_string_clears_field(self, isolated_client: TaskwarriorClient):
+        uuid = isolated_client.add_task("Priorität weg", priority="H", due="tomorrow")["uuid"]
+        cleared = isolated_client.modify_task(uuid, priority="", due="")
+        assert "priority" not in cleared
+        assert "due" not in cleared
+
+
+@requires_taskwarrior
 class TestExportFilters:
     """Tests für export_tasks mit verschiedenen Filtern."""
 

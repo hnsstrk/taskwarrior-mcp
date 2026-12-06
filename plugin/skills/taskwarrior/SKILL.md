@@ -15,8 +15,8 @@ description: "Taskwarrior task management. Use when the user discusses tasks, to
 
 ### Schreiben
 - `task_add(description, project?, priority?, due?, tags?, scheduled?, wait?, recur?)` — Task erstellen, gibt UUID zurück
-- `task_modify(uuid, description?, project?, priority?, due?, tags_add?, tags_remove?, scheduled?, wait?, recur?)` — Task-Attribute ändern
-- `task_done(uuid)` — Task als abgeschlossen markieren
+- `task_modify(uuid, description?, project?, priority?, due?, tags_add?, tags_remove?, scheduled?, wait?, recur?)` — Task-Attribute ändern; leerer String leert ein Feld (z. B. `priority=""`, `due=""`)
+- `task_done(uuid)` — Task als abgeschlossen markieren, gibt den Task zurück
 - `task_delete(uuid)` — Task löschen (immer Bestätigung einholen!)
 - `task_start(uuid)` — Task als aktiv markieren
 - `task_stop(uuid)` — Aktiven Task stoppen

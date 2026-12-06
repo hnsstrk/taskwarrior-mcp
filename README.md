@@ -201,7 +201,7 @@ This project is a monorepo with two components:
 taskwarrior-mcp/
 ├── .claude-plugin/                 # Marketplace metadata
 │   └── marketplace.json           # Claude Code plugin registry entry
-├── mcp-server/                    # Python MCP server (PyPI: taskwarrior-mcp)
+├── mcp-server/                    # Python MCP server (not on PyPI)
 │   ├── src/taskwarrior_mcp/
 │   │   ├── server.py              # FastMCP instance, 11 tool handlers
 │   │   ├── taskwarrior.py         # CLI wrapper (subprocess, shell=False)
@@ -213,7 +213,7 @@ taskwarrior-mcp/
 │
 └── plugin/                         # Claude Code plugin
     ├── .claude-plugin/plugin.json  # Plugin manifest
-    ├── .mcp.json                   # MCP server registration (uvx)
+    ├── .mcp.json                   # MCP server registration (uvx from GitHub)
     ├── commands/                    # Slash commands
     ├── agents/                     # Specialized agents
     ├── skills/taskwarrior/         # Auto-invoked skill

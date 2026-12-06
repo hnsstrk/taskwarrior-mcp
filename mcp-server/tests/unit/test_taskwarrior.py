@@ -183,6 +183,34 @@ class TestGetTask:
         assert result == task
 
 
+class TestMutate:
+    """Tests für Schreiboperationen über _mutate."""
+
+    def test_exit_code_1_raises_on_mutation(
+        self, client: TaskwarriorClient, mock_subprocess: MagicMock
+    ):
+        mock_subprocess.return_value = MagicMock(
+            returncode=1, stdout="", stderr="Task abc is neither pending nor waiting."
+        )
+        with pytest.raises(TaskwarriorError, match="neither pending"):
+            client.complete_task("abcdef12")
+
+    def test_auto_sync_after_add(self, settings: Settings, mock_subprocess: MagicMock):
+        settings.auto_sync = True
+        client = TaskwarriorClient(settings)
+        mock_subprocess.reset_mock()
+        mock_subprocess.side_effect = [
+            MagicMock(returncode=0, stdout="", stderr=""),  # add
+            MagicMock(returncode=0, stdout="", stderr=""),  # sync
+            MagicMock(returncode=0, stdout=json.dumps([{"uuid": "u"}]), stderr=""),  # export
+        ]
+        client.add_task("Mit Sync")
+        commands = [c.args[0] for c in mock_subprocess.call_args_list]
+        assert any("sync" in cmd for cmd in commands)
+        for call in mock_subprocess.call_args_list:
+            assert call.kwargs["shell"] is False
+
+
 class TestBuildCommand:
     """Tests für _build_command."""
 

@@ -67,7 +67,7 @@ async def task_list(
     project: str | None = None,
     tags: list[str] | None = None,
     status: str = "pending",
-    limit: int = 50,
+    limit: int | None = None,
 ) -> list[dict[str, Any]]:
     """Liste Tasks mit optionalen Filtern auf.
 
@@ -76,7 +76,11 @@ async def task_list(
       'status:pending priority:H'
       '+OVERDUE'
       'description.contains:meeting'
+
+    limit: Höchstzahl der Tasks; ohne Angabe gilt TW_MCP_DEFAULT_LIMIT.
     """
+    if limit is None:
+        limit = _get_settings(ctx).default_limit
     inp = TaskListInput(
         filter_expr=filter_expr,
         project=project,
@@ -202,7 +206,8 @@ async def task_modify(
 
     tags_add: Tags hinzufügen
     tags_remove: Tags entfernen
-    priority entfernen: priority=None (setzt priority zurück)
+    Feld leeren: leeren String übergeben, z. B. priority="" oder due="".
+    None bzw. weglassen lässt das Feld unverändert.
     """
     inp = TaskModifyInput(
         uuid=uuid,
@@ -243,10 +248,11 @@ async def task_modify(
 async def task_done(
     ctx: Context,
     uuid: str,
-) -> str:
+) -> dict[str, Any]:
     """Markiert einen Task als erledigt (done).
 
-    Gibt eine Bestätigungsmeldung zurück.
+    Gibt den Task mit Status 'completed' zurück.
+    Fehler, wenn die UUID unbekannt oder der Task nicht offen ist.
     """
     inp = UUIDInput(uuid=uuid)
     tw = _get_tw(ctx)
@@ -257,10 +263,10 @@ async def task_done(
 async def task_delete(
     ctx: Context,
     uuid: str,
-) -> str:
-    """Löscht einen Task dauerhaft.
+) -> dict[str, Any]:
+    """Löscht einen Task (Status 'deleted') und gibt ihn zurück.
 
-    ACHTUNG: Diese Operation kann nicht rückgängig gemacht werden.
+    ACHTUNG: Über dieses MCP lässt sich das nicht rückgängig machen.
     Vor dem Aufruf beim Benutzer bestätigen lassen.
     """
     inp = UUIDInput(uuid=uuid)

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Taskwarrior MCP — a Claude Code plugin that integrates Taskwarrior via two components in a monorepo:
 
-1. **MCP Server** (`mcp-server/`) — Python backend, published as PyPI package `taskwarrior-mcp`, invoked via `uvx`
+1. **MCP Server** (`mcp-server/`) — Python backend, invoked via `uvx --from git+https://github.com/hnsstrk/taskwarrior-mcp#subdirectory=mcp-server`. **Not on PyPI:** the PyPI name `taskwarrior-mcp` belongs to an unrelated project (`tylyan/taskwarrior-mcp`) — never use a bare `uvx taskwarrior-mcp`
 2. **Claude Code Plugin** (`plugin/`) — Commands, Agents, Skills, Hooks, `.mcp.json`
 3. **Marketplace Metadata** (`.claude-plugin/`) — `marketplace.json` for Claude Code plugin registry
 
@@ -48,7 +48,7 @@ claude --plugin-dir plugin/
 
 1. **`subprocess.run()` must always use `shell=False`** with list arguments — never shell=True, never string commands
 2. **`shlex.split()` for filter parsing** — never `str.split()`, it breaks on quoted strings
-3. **Exit code 1 is NOT an error** — Taskwarrior returns 1 for "no matching tasks", only ≥2 is an error
+3. **Exit code 1 is NOT an error for queries** — Taskwarrior returns 1 for "no matching tasks", only ≥2 is an error. For mutations of a single task (`_mutate`, `require_match=True`) exit code 1 means nothing changed and IS reported as an error
 4. **No `print()` in MCP server** — stdio is reserved for the MCP protocol, use `logging` only
 5. **Always use UUIDs**, never integer task IDs (IDs change on every mutation)
 6. **`task_add` must return UUID** — call `+LATEST export` after adding
