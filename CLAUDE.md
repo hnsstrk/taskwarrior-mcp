@@ -76,7 +76,7 @@ In agent configs, tools are referenced as `mcp__taskwarrior__<toolname>` (e.g., 
 
 ## Documentation
 
-Projektdokumentation: Siehe Obsidian Vault [[Taskwarrior MCP]]
+Projektdokumentation: Siehe Obsidian Vault [[Taskwarrior MCP Architekturdokumentation]]
 
 ## Task Management
 
