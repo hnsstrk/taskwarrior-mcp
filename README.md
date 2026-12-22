@@ -96,7 +96,7 @@ The skill activates automatically whenever you mention tasks, todos, or deadline
 
 ## Desktop App: Vergissmeinnicht
 
-Vergissmeinnicht is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app's interface is in German.
+[Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app's interface is in German.
 
 **What you need**
 
@@ -132,7 +132,7 @@ Vergissmeinnicht is a task app built on this server. It runs as a Claude artifac
    ```
 
 4. Quit the Claude app completely and open it again.
-5. Open the Vergissmeinnicht link in the Claude desktop app. To get an app of its own, choose "Als App installieren" at the bottom left.
+5. Open [Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) in the Claude desktop app. To get an app of its own, choose "Als App installieren" at the bottom left.
 
 ### Setup on Windows (not tested)
 
@@ -154,7 +154,7 @@ Taskwarrior runs on Windows only inside the Windows Subsystem for Linux (WSL); t
    }
    ```
 
-5. Restart the Claude app and open the Vergissmeinnicht link as on macOS.
+5. Restart the Claude app and open [Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) as on macOS.
 
 ## Sync and Undo
 
