@@ -404,6 +404,12 @@ class TaskwarriorClient:
         """Löscht einen Task und gibt ihn zurück (Status 'deleted')."""
         return self._mutate(uuid, ["delete"])
 
+    def reopen_task(self, uuid: str) -> dict:
+        """Setzt eine erledigte oder gelöschte Task zurück auf offen."""
+        if self.get_task(uuid).get("status") not in ("completed", "deleted"):
+            raise TaskwarriorError(f"Task {uuid} ist weder erledigt noch gelöscht")
+        return self._mutate(uuid, ["modify", "status:pending"])
+
     def start_task(self, uuid: str) -> dict:
         """Startet die Zeiterfassung für einen Task."""
         return self._mutate(uuid, ["start"])

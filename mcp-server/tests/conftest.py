@@ -118,3 +118,9 @@ requires_taskwarrior = pytest.mark.skipif(
     not _is_taskwarrior_available(),
     reason="Taskwarrior nicht installiert",
 )
+
+
+@pytest.fixture(autouse=True)
+def _isolated_change_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Das Änderungsprotokoll landet in jedem Test in tmp_path, nie im echten Zustandsordner."""
+    monkeypatch.setenv("TW_MCP_CHANGE_LOG", str(tmp_path / "changes.jsonl"))

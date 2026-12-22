@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ValidationError
 
+from taskwarrior_mcp.changelog import ChangeLog, plan_revert, snapshot
 from taskwarrior_mcp.config import Settings
 from taskwarrior_mcp.models import (
     CalcInput,
@@ -107,6 +109,7 @@ class AppContext:
     tw: TaskwarriorClient
     settings: Settings
     sync: SyncScheduler
+    log: ChangeLog
 
 
 @asynccontextmanager
@@ -122,7 +125,9 @@ async def lifespan(server: MCPServer) -> AsyncIterator[AppContext]:
     logger.info("TaskwarriorClient initialisiert (TW %s)", tw.version)
     scheduler = SyncScheduler(tw, settings.sync_delay)
     try:
-        yield AppContext(tw=tw, settings=settings, sync=scheduler)
+        yield AppContext(
+            tw=tw, settings=settings, sync=scheduler, log=ChangeLog(settings.change_log_path())
+        )
     finally:
         if scheduler.pending:
             await scheduler.run()
@@ -156,6 +161,49 @@ def _write(ctx: Context, func: Any, *args: Any, **kwargs: Any) -> Any:
     """Wie _call, startet danach die Wartezeit bis zum Sync neu."""
     result = _call(func, *args, **kwargs)
     _app(ctx).sync.touch()
+    return result
+
+
+_RUN_ID = re.compile(r"^[\w.:-]{1,64}$")
+_MODIFIED = re.compile(r"^\d{8}T\d{6}Z$")
+
+
+def _check_meta(run_id: str | None, if_modified: str | None) -> None:
+    if run_id is not None and not _RUN_ID.match(run_id):
+        raise ToolError("Ungültige run_id: nur Buchstaben, Ziffern und _ . : - erlaubt, höchstens 64 Zeichen")
+    if if_modified is not None and not _MODIFIED.match(if_modified):
+        raise ToolError(
+            "Ungültiges if_modified: erwartet wird das Feld 'modified' der Task, z. B. 20261222T150000Z"
+        )
+
+
+def _logged(
+    ctx: Context,
+    op: str,
+    func: Any,
+    *args: Any,
+    target: str | None = None,
+    run_id: str | None = None,
+    if_modified: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Schreibt wie _write und hält die Änderung im Änderungsprotokoll fest.
+
+    target: UUID der geänderten Task (None beim Anlegen). if_modified bricht
+    ohne Änderung ab, wenn die Task seit dem Lesen geändert wurde.
+    """
+    _check_meta(run_id, if_modified)
+    app = _app(ctx)
+    before = _call(app.tw.get_task, target) if target else None
+    if if_modified and before is not None and before.get("modified") != if_modified:
+        raise ToolError(
+            f"Task {target} wurde inzwischen geändert (modified {before.get('modified')}); nichts geändert"
+        )
+    result = _write(ctx, func, *args, **kwargs)
+    try:
+        app.log.append(op, result["uuid"], before, result, run=run_id)
+    except OSError as exc:
+        logger.warning("Änderungsprotokoll nicht schreibbar: %s", exc)
     return result
 
 
@@ -332,6 +380,7 @@ async def task_add(
     recur: str | None = None,
     depends: list[str] | None = None,
     udas: dict[str, str] | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
     """Fügt einen neuen Task hinzu und gibt ihn mit UUID zurück.
 
@@ -349,7 +398,7 @@ async def task_add(
         tags=tags, scheduled=scheduled, wait=wait, until=until, recur=recur,
         depends=depends, udas=udas,
     )
-    return _write(ctx, app.tw.add_task, inp.description, **inp.attrs())
+    return _logged(ctx, "add", app.tw.add_task, inp.description, run_id=run_id, **inp.attrs())
 
 
 @mcp.tool(annotations=WRITE)
@@ -360,6 +409,7 @@ async def task_log(
     priority: str | None = None,
     tags: list[str] | None = None,
     udas: dict[str, str] | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
     """Trägt eine bereits erledigte Task nach (`task log`) und gibt sie zurück."""
     app = _app(ctx)
@@ -367,7 +417,7 @@ async def task_log(
         TaskAddInput, description=description, project=project, priority=priority,
         tags=tags, udas=udas,
     )
-    return _write(ctx, app.tw.log_task, inp.description, **inp.attrs())
+    return _logged(ctx, "log", app.tw.log_task, inp.description, run_id=run_id, **inp.attrs())
 
 
 @mcp.tool(annotations=WRITE)
@@ -387,6 +437,8 @@ async def task_modify(
     depends_add: list[str] | None = None,
     depends_remove: list[str] | None = None,
     udas: dict[str, str] | None = None,
+    run_id: str | None = None,
+    if_modified: str | None = None,
 ) -> dict[str, Any]:
     """Ändert Attribute eines bestehenden Tasks.
 
@@ -394,6 +446,7 @@ async def task_modify(
     None bzw. weglassen lässt das Feld unverändert.
     depends_add / depends_remove: UUIDs von Voraussetzungen hinzufügen bzw. entfernen.
     Zyklen lehnt Taskwarrior ab.
+    run_id fasst Änderungen eines Auftrags zusammen (task_revert); if_modified (Feld 'modified' der Task) bricht ab, wenn sie inzwischen geändert wurde.
     """
     app = _app(ctx)
     inp = _validate(
@@ -402,7 +455,10 @@ async def task_modify(
         tags_add=tags_add, tags_remove=tags_remove, depends_add=depends_add,
         depends_remove=depends_remove, udas=udas,
     )
-    return _write(ctx, app.tw.modify_task, inp.uuid, **inp.attrs())
+    return _logged(
+        ctx, "modify", app.tw.modify_task, inp.uuid,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified, **inp.attrs(),
+    )
 
 
 @mcp.tool(annotations=WRITE)
@@ -418,6 +474,7 @@ async def task_duplicate(
     until: str | None = None,
     tags_add: list[str] | None = None,
     tags_remove: list[str] | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
     """Kopiert eine Task als neue Task, optional mit geänderten Attributen; gibt die Kopie zurück."""
     app = _app(ctx)
@@ -426,69 +483,220 @@ async def task_duplicate(
         priority=priority, due=due, scheduled=scheduled, wait=wait, until=until,
         tags_add=tags_add, tags_remove=tags_remove,
     )
-    return _write(ctx, app.tw.duplicate_task, inp.uuid, **inp.attrs())
+    return _logged(ctx, "duplicate", app.tw.duplicate_task, inp.uuid, run_id=run_id, **inp.attrs())
 
 
 @mcp.tool(annotations=WRITE)
-async def task_annotate(ctx: Context, uuid: str, text: str) -> dict[str, Any]:
+async def task_annotate(
+    ctx: Context, uuid: str, text: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Hängt eine Annotation (Notiz mit Zeitstempel) an eine Task an."""
     inp = _validate(TextInput, uuid=uuid, text=text)
-    return _write(ctx, _app(ctx).tw.annotate_task, inp.uuid, inp.text)
+    return _logged(
+        ctx, "annotate", _app(ctx).tw.annotate_task, inp.uuid, inp.text,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=WRITE)
-async def task_denotate(ctx: Context, uuid: str, text: str) -> dict[str, Any]:
+async def task_denotate(
+    ctx: Context, uuid: str, text: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Entfernt die Annotation mit genau diesem Text von einer Task."""
     inp = _validate(TextInput, uuid=uuid, text=text)
-    return _write(ctx, _app(ctx).tw.denotate_task, inp.uuid, inp.text)
+    return _logged(
+        ctx, "denotate", _app(ctx).tw.denotate_task, inp.uuid, inp.text,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=WRITE)
-async def task_append(ctx: Context, uuid: str, text: str) -> dict[str, Any]:
+async def task_append(
+    ctx: Context, uuid: str, text: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Hängt Text an die Beschreibung einer Task an."""
     inp = _validate(TextInput, uuid=uuid, text=text)
-    return _write(ctx, _app(ctx).tw.append_task, inp.uuid, inp.text)
+    return _logged(
+        ctx, "append", _app(ctx).tw.append_task, inp.uuid, inp.text,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=WRITE)
-async def task_prepend(ctx: Context, uuid: str, text: str) -> dict[str, Any]:
+async def task_prepend(
+    ctx: Context, uuid: str, text: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Stellt Text vor die Beschreibung einer Task."""
     inp = _validate(TextInput, uuid=uuid, text=text)
-    return _write(ctx, _app(ctx).tw.prepend_task, inp.uuid, inp.text)
+    return _logged(
+        ctx, "prepend", _app(ctx).tw.prepend_task, inp.uuid, inp.text,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=WRITE)
-async def task_done(ctx: Context, uuid: str) -> dict[str, Any]:
+async def task_done(
+    ctx: Context, uuid: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Markiert einen Task als erledigt und gibt ihn mit Status 'completed' zurück.
 
     Fehler, wenn die UUID unbekannt oder der Task nicht offen ist.
     """
     inp = _validate(UUIDInput, uuid=uuid)
-    return _write(ctx, _app(ctx).tw.complete_task, inp.uuid)
+    return _logged(
+        ctx, "done", _app(ctx).tw.complete_task, inp.uuid,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=DESTRUCTIVE)
-async def task_delete(ctx: Context, uuid: str) -> dict[str, Any]:
+async def task_delete(
+    ctx: Context, uuid: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Löscht einen Task (Status 'deleted') und gibt ihn zurück.
 
-    Bis zum nächsten Sync mit task_undo zurückzunehmen. Vorher beim Benutzer bestätigen lassen.
+    Zurücknehmen: task_reopen oder task_revert, auch nach dem Sync. Vorher beim Benutzer bestätigen lassen.
     """
     inp = _validate(UUIDInput, uuid=uuid)
-    return _write(ctx, _app(ctx).tw.delete_task, inp.uuid)
+    return _logged(
+        ctx, "delete", _app(ctx).tw.delete_task, inp.uuid,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=WRITE)
-async def task_start(ctx: Context, uuid: str) -> dict[str, Any]:
+async def task_start(
+    ctx: Context, uuid: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Startet die Zeiterfassung für einen Task (setzt ihn auf 'active')."""
     inp = _validate(UUIDInput, uuid=uuid)
-    return _write(ctx, _app(ctx).tw.start_task, inp.uuid)
+    return _logged(
+        ctx, "start", _app(ctx).tw.start_task, inp.uuid,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
 
 
 @mcp.tool(annotations=WRITE)
-async def task_stop(ctx: Context, uuid: str) -> dict[str, Any]:
+async def task_stop(
+    ctx: Context, uuid: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
     """Stoppt die Zeiterfassung für einen aktiven Task."""
     inp = _validate(UUIDInput, uuid=uuid)
-    return _write(ctx, _app(ctx).tw.stop_task, inp.uuid)
+    return _logged(
+        ctx, "stop", _app(ctx).tw.stop_task, inp.uuid,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
+
+
+@mcp.tool(annotations=WRITE)
+async def task_reopen(
+    ctx: Context, uuid: str, run_id: str | None = None, if_modified: str | None = None
+) -> dict[str, Any]:
+    """Öffnet eine erledigte oder gelöschte Task wieder (Status zurück auf 'pending').
+
+    Geht auch nach dem Sync, anders als task_undo.
+    """
+    inp = _validate(UUIDInput, uuid=uuid)
+    return _logged(
+        ctx, "reopen", _app(ctx).tw.reopen_task, inp.uuid,
+        target=inp.uuid, run_id=run_id, if_modified=if_modified,
+    )
+
+
+@mcp.tool(annotations=READ)
+async def task_changes(
+    ctx: Context, run_id: str | None = None, since_id: int | None = None, limit: int = 100
+) -> list[dict[str, Any]]:
+    """Änderungsprotokoll dieses Servers, neueste zuerst.
+
+    Jeder Eintrag: id, ts, run, op, uuid, description, changes ({feld: [alt, neu]}),
+    reverts (Nummer der zurückgenommenen Änderung) und reverted_by.
+    Erfasst sind nur Änderungen über diesen Server, nicht solche aus dem Terminal.
+    run_id filtert auf einen Auftrag, since_id liefert nur neuere Einträge.
+    """
+    _check_meta(run_id, None)
+    if not 1 <= limit <= 1000:
+        raise ToolError("limit muss zwischen 1 und 1000 liegen")
+    return _app(ctx).log.summary(run=run_id, since_id=since_id, limit=limit)
+
+
+def _revert_step(tw: TaskwarriorClient, step: dict[str, Any]) -> dict[str, Any]:
+    action, uuid, args = step["action"], step["uuid"], step["args"]
+    if action == "modify":
+        return tw.modify_task(uuid, **args)
+    if action in ("annotate", "denotate"):
+        return getattr(tw, f"{action}_task")(uuid, args["text"])
+    simple = {
+        "delete": tw.delete_task, "reopen": tw.reopen_task, "done": tw.complete_task,
+        "start": tw.start_task, "stop": tw.stop_task,
+    }
+    return simple[action](uuid)
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+async def task_revert(
+    ctx: Context,
+    run_id: str | None = None,
+    change_ids: list[int] | None = None,
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Nimmt protokollierte Änderungen gezielt zurück — auch nach dem Sync.
+
+    Genau eines angeben: run_id (alle Änderungen eines Auftrags) oder change_ids
+    (Nummern aus task_changes). Zweistufig: ohne confirm kommt der Plan
+    ('steps', 'conflicts'), mit confirm=true wird er ausgeführt.
+    Gegenbuchung: Änderung → alte Werte, Anlegen → löschen, Erledigen/Löschen →
+    wieder öffnen, Notiz → entfernen. Felder, die inzwischen anders geändert
+    wurden, bleiben unangetastet und stehen in 'conflicts'.
+    Die Rücknahme selbst wird mit run 'revert' protokolliert.
+    """
+    app = _app(ctx)
+    if (run_id is None) == (change_ids is None):
+        raise ToolError("Genau eines angeben: run_id oder change_ids")
+    _check_meta(run_id, None)
+    entries = app.log.entries()
+    if run_id is not None:
+        chosen = [e for e in entries if e.get("run") == run_id]
+    else:
+        wanted = set(change_ids or [])
+        chosen = [e for e in entries if e["id"] in wanted]
+        missing = wanted - {e["id"] for e in chosen}
+        if missing:
+            raise ToolError(f"Unbekannte Änderungsnummer(n): {', '.join(map(str, sorted(missing)))}")
+    already = {e["reverts"] for e in entries if e.get("reverts")}
+    chosen = [e for e in reversed(chosen) if e["id"] not in already]
+    if not chosen:
+        return {"steps": [], "conflicts": [], "failed": [], "reverted": False,
+                "message": "Nichts zurückzunehmen"}
+
+    current: dict[str, dict[str, Any] | None] = {}
+    for uuid in {e["uuid"] for e in chosen}:
+        try:
+            current[uuid] = snapshot(app.tw.get_task(uuid))
+        except TaskwarriorError:
+            current[uuid] = None
+    steps, conflicts = plan_revert(chosen, current)
+    if not confirm:
+        return {"steps": steps, "conflicts": conflicts, "failed": [], "reverted": False}
+
+    done: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    for step in steps:
+        try:
+            before = app.tw.get_task(step["uuid"])
+            after = _revert_step(app.tw, step)
+        except TaskwarriorError as exc:
+            failed.append({**step, "error": str(exc)})
+            continue
+        done.append(step)
+        try:
+            app.log.append(step["action"], step["uuid"], before, after, run="revert",
+                           reverts=step["change_id"])
+        except OSError as exc:
+            logger.warning("Änderungsprotokoll nicht schreibbar: %s", exc)
+    if done:
+        app.sync.touch()
+    return {"steps": done, "conflicts": conflicts, "failed": failed, "reverted": bool(done)}
 
 
 @mcp.tool(annotations=WRITE)
