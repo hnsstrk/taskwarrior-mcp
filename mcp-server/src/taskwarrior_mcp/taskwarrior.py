@@ -519,6 +519,20 @@ class TaskwarriorClient:
     # Sync
     # ------------------------------------------------------------------
 
+    # Schlüssel, von denen einer gesetzt sein muss, damit `task synchronize` ein Ziel hat
+    _SYNC_TARGETS = frozenset({
+        "sync.server.url", "sync.server.origin", "sync.local.server_dir",
+        "sync.gcp.bucket", "sync.aws.bucket",
+    })
+
+    def sync_configured(self) -> bool:
+        """Ist ein Sync-Ziel eingerichtet? Ohne eines arbeitet Taskwarrior nur lokal."""
+        for line in self._run(["_show"]).splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key in self._SYNC_TARGETS and value.strip():
+                return True
+        return False
+
     def sync(self) -> str:
         """Synchronisiert mit dem Taskchampion-Sync-Server.
 

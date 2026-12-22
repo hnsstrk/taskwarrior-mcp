@@ -54,11 +54,13 @@ class SyncScheduler:
     Jede Änderung startet die Wartezeit neu. Nach einem Sync lässt sich in
     Taskwarrior 3 nichts mehr rückgängig machen; die Wartezeit ist das
     Fenster für task_undo. delay < 0 schaltet den automatischen Sync ab.
+    configured=False: kein Sync-Ziel eingerichtet, Taskwarrior arbeitet nur lokal.
     """
 
-    def __init__(self, tw: TaskwarriorClient, delay: int) -> None:
+    def __init__(self, tw: TaskwarriorClient, delay: int, configured: bool = True) -> None:
         self.tw = tw
         self.delay = delay
+        self.configured = configured
         self._handle: asyncio.TimerHandle | None = None
         self.last_sync: str | None = None
         self.last_error: str | None = None
@@ -69,7 +71,7 @@ class SyncScheduler:
 
     def touch(self) -> None:
         """Nach einer Änderung aufrufen."""
-        if self.delay < 0:
+        if self.delay < 0 or not self.configured:
             return
         self.cancel()
         loop = asyncio.get_running_loop()
@@ -95,6 +97,7 @@ class SyncScheduler:
 
     def status(self) -> dict[str, Any]:
         return {
+            "configured": self.configured,
             "pending": self.pending,
             "delay_seconds": self.delay,
             "last_sync": self.last_sync,
@@ -123,7 +126,10 @@ async def lifespan(server: MCPServer) -> AsyncIterator[AppContext]:
         logger.error("Taskwarrior-Initialisierung fehlgeschlagen: %s", exc)
         raise
     logger.info("TaskwarriorClient initialisiert (TW %s)", tw.version)
-    scheduler = SyncScheduler(tw, settings.sync_delay)
+    configured = tw.sync_configured()
+    if not configured:
+        logger.info("Kein Sync-Ziel eingerichtet; automatischer Sync aus")
+    scheduler = SyncScheduler(tw, settings.sync_delay, configured)
     try:
         yield AppContext(
             tw=tw, settings=settings, sync=scheduler, log=ChangeLog(settings.change_log_path())
@@ -356,8 +362,9 @@ async def task_contexts(ctx: Context) -> list[dict[str, Any]]:
 
 @mcp.tool(annotations=READ)
 async def task_sync_status(ctx: Context) -> dict[str, Any]:
-    """Stand des automatischen Syncs: pending = Änderungen warten auf den nächsten Sync
-    (bis dahin geht task_undo), delay_seconds, last_sync (UTC), last_error."""
+    """Stand des automatischen Syncs: configured = Sync-Ziel eingerichtet (sonst nur lokal),
+    pending = Änderungen warten auf den nächsten Sync (bis dahin geht task_undo),
+    delay_seconds, last_sync (UTC), last_error."""
     return _app(ctx).sync.status()
 
 
@@ -764,6 +771,11 @@ async def task_sync(ctx: Context) -> dict[str, Any]:
     der Server synchronisiert TW_MCP_SYNC_DELAY Sekunden nach der letzten Änderung.
     """
     app = _app(ctx)
+    if not app.sync.configured:
+        raise ToolError(
+            "Kein Sync eingerichtet: Taskwarrior arbeitet nur lokal. "
+            "Ein Sync-Ziel wird in der Taskwarrior-Konfiguration gesetzt (siehe task-sync(5))."
+        )
     output = await app.sync.run()
     if app.sync.last_error:
         raise ToolError(f"Sync fehlgeschlagen: {app.sync.last_error}")

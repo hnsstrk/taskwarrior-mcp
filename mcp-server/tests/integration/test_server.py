@@ -60,6 +60,13 @@ class TestSyncScheduler:
         scheduler.touch()
         assert not scheduler.pending
 
+    async def test_without_sync_target_nothing_waits(self):
+        tw = FakeTw()
+        scheduler = SyncScheduler(tw, delay=0, configured=False)
+        scheduler.touch()
+        assert not scheduler.pending
+        assert scheduler.status()["configured"] is False
+
     async def test_failure_is_remembered_not_raised(self):
         scheduler = SyncScheduler(FakeTw(fail=True), delay=0)
         assert await scheduler.run() == ""
@@ -77,6 +84,34 @@ def server_env(tw_env: dict[str, str], tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setenv("TW_MCP_TASK_DATA", tw_env["data_dir"])
     monkeypatch.setenv("TW_MCP_SYNC_DELAY", "-1")
     return server_dir
+
+
+@pytest.fixture()
+def local_env(tw_env: dict[str, str], monkeypatch: pytest.MonkeyPatch):
+    """Server gegen isolierte Replica ohne jedes Sync-Ziel."""
+    monkeypatch.setenv("TW_MCP_TASKRC", tw_env["taskrc"])
+    monkeypatch.setenv("TW_MCP_TASK_DATA", tw_env["data_dir"])
+    monkeypatch.setenv("TW_MCP_SYNC_DELAY", "0")
+
+
+@requires_taskwarrior
+class TestWithoutSync:
+    async def test_works_locally_without_sync_errors(self, local_env):
+        async with Client(mcp) as client:
+            added = await client.call_tool("task_add", {"description": "Nur lokal"})
+            assert not added.is_error
+            status = (await client.call_tool("task_sync_status", {})).structured_content
+            assert status["configured"] is False
+            assert status["pending"] is False
+            assert status["last_error"] is None
+            synced = await client.call_tool("task_sync", {})
+            assert synced.is_error
+            assert "Kein Sync eingerichtet" in synced.content[0].text
+
+    async def test_status_reports_configured(self, server_env: Path):
+        async with Client(mcp) as client:
+            status = (await client.call_tool("task_sync_status", {})).structured_content
+            assert status["configured"] is True
 
 
 @requires_taskwarrior

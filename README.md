@@ -94,11 +94,73 @@ Once installed, you can interact with Taskwarrior directly through Claude Code:
 
 The skill activates automatically whenever you mention tasks, todos, or deadlines. You can also use the slash commands for structured workflows.
 
+## Desktop App: Vergissmeinnicht
+
+Vergissmeinnicht is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app's interface is in German.
+
+**What you need**
+
+- The Claude desktop app for macOS or Windows. In a browser the app cannot reach Taskwarrior.
+- Taskwarrior 3 and this server, version 0.3.0 or newer.
+- No sync server. Without one, your tasks stay on this computer and the app shows "Nur lokal". With one, the app shows the sync state.
+
+### Setup on macOS
+
+1. Install Taskwarrior and uv with [Homebrew](https://brew.sh/):
+
+   ```bash
+   brew install task uv
+   ```
+
+2. Install the server:
+
+   ```bash
+   uv tool install "git+https://github.com/hnsstrk/taskwarrior-mcp#subdirectory=mcp-server"
+   ```
+
+3. Register it in the Claude desktop app. Open `~/Library/Application Support/Claude/claude_desktop_config.json` and add the server. The name must be `taskwarrior`, because that is the name the app asks for. Use absolute paths, because the Claude app does not inherit your shell's `PATH`: `which taskwarrior-mcp` and `which task` print them.
+
+   ```json
+   {
+     "mcpServers": {
+       "taskwarrior": {
+         "command": "/Users/you/.local/bin/taskwarrior-mcp",
+         "env": { "TW_MCP_TASK_BINARY": "/opt/homebrew/bin/task" }
+       }
+     }
+   }
+   ```
+
+4. Quit the Claude app completely and open it again.
+5. Open the Vergissmeinnicht link in the Claude desktop app. To get an app of its own, choose "Als App installieren" at the bottom left.
+
+### Setup on Windows (not tested)
+
+Taskwarrior runs on Windows only inside the Windows Subsystem for Linux (WSL); the [Taskwarrior download page](https://taskwarrior.org/download/) says so. The server therefore runs in WSL, and the Claude app starts it there.
+
+1. Install WSL with a Linux distribution, for example Ubuntu: `wsl --install` in PowerShell.
+2. Inside WSL, install Taskwarrior 3 and [uv](https://docs.astral.sh/uv/). Many distributions still ship Taskwarrior 2; then build Taskwarrior 3 from source as described on the download page.
+3. Inside WSL, install the server with the `uv tool install` command from the macOS steps.
+4. Register it in `%APPDATA%\Claude\claude_desktop_config.json`, again under the name `taskwarrior`, with the absolute path that `which taskwarrior-mcp` prints inside WSL:
+
+   ```json
+   {
+     "mcpServers": {
+       "taskwarrior": {
+         "command": "wsl.exe",
+         "args": ["-e", "/home/you/.local/bin/taskwarrior-mcp"]
+       }
+     }
+   }
+   ```
+
+5. Restart the Claude app and open the Vergissmeinnicht link as on macOS.
+
 ## Sync and Undo
 
 Taskwarrior 3 can only undo changes that have **not been synced yet** — after `task sync` there is nothing left to undo. The server therefore syncs **delayed**: every write restarts a timer, and `TW_MCP_SYNC_DELAY` seconds (default 120) after the last change it runs `task synchronize`. Until then, `task_undo` works. On shutdown, pending changes are synced. `task_sync` syncs immediately, `task_sync_status` shows whether changes are waiting.
 
-Sync must be configured in Taskwarrior itself (`sync.server.url`, `sync.server.client_id`, `sync.encryption_secret`, or `sync.local.server_dir`). Without it the delayed sync only logs a warning.
+Sync is optional and configured in Taskwarrior itself (`sync.server.url`, `sync.server.client_id` and `sync.encryption_secret` for a Taskchampion sync server, or `sync.local.server_dir`, `sync.gcp.*`, `sync.aws.*`). Without a sync target the server works locally: it never syncs on its own, `task_sync_status` reports `configured: false`, and `task_sync` refuses with a clear message. The server checks this at startup, so restart it after setting up sync.
 
 `task_undo` reverts the **last change in the whole task database** — including one made in the terminal. Call it without `confirm` first to see the operations, then with `confirm=true`.
 
