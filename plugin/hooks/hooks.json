@@ -2,7 +2,7 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "mcp__taskwarrior__task_add|mcp__taskwarrior__task_log|mcp__taskwarrior__task_duplicate|mcp__taskwarrior__task_modify|mcp__taskwarrior__task_annotate|mcp__taskwarrior__task_denotate|mcp__taskwarrior__task_append|mcp__taskwarrior__task_prepend|mcp__taskwarrior__task_done|mcp__taskwarrior__task_delete|mcp__taskwarrior__task_start|mcp__taskwarrior__task_stop|mcp__taskwarrior__task_context_set|mcp__taskwarrior__task_undo|mcp__taskwarrior__task_purge|mcp__taskwarrior__task_import|mcp__taskwarrior__task_sync",
+        "matcher": "mcp__taskwarrior__task_add|mcp__taskwarrior__task_log|mcp__taskwarrior__task_duplicate|mcp__taskwarrior__task_modify|mcp__taskwarrior__task_annotate|mcp__taskwarrior__task_denotate|mcp__taskwarrior__task_append|mcp__taskwarrior__task_prepend|mcp__taskwarrior__task_done|mcp__taskwarrior__task_delete|mcp__taskwarrior__task_start|mcp__taskwarrior__task_stop|mcp__taskwarrior__task_context_set|mcp__taskwarrior__task_undo|mcp__taskwarrior__task_reopen|mcp__taskwarrior__task_revert|mcp__taskwarrior__task_purge|mcp__taskwarrior__task_import|mcp__taskwarrior__task_sync",
         "hooks": [
           {
             "type": "command",

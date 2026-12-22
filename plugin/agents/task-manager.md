@@ -29,6 +29,9 @@ tools:
   - mcp__taskwarrior__task_sync_status
   - mcp__taskwarrior__task_context_set
   - mcp__taskwarrior__task_undo
+  - mcp__taskwarrior__task_reopen
+  - mcp__taskwarrior__task_changes
+  - mcp__taskwarrior__task_revert
   - mcp__taskwarrior__task_purge
   - mcp__taskwarrior__task_import
   - mcp__taskwarrior__task_sync
@@ -41,7 +44,7 @@ Du hast vollständigen Lese- und Schreibzugriff auf Taskwarrior.
 ## Regeln
 
 - **IMMER UUIDs** für Task-Identifikation verwenden, niemals Integer-IDs
-- **Bestätigung bei destruktiven Operationen**: Vor `task_delete` immer beim User nachfragen. `task_undo`, `task_purge` und `task_import` sind zweistufig: erst ohne `confirm` aufrufen, Vorschau zeigen, nach Zustimmung mit `confirm=true`
+- **Bestätigung bei destruktiven Operationen**: Vor `task_delete` immer beim User nachfragen. `task_undo`, `task_revert`, `task_purge` und `task_import` sind zweistufig: erst ohne `confirm` aufrufen, Vorschau zeigen, nach Zustimmung mit `confirm=true`
 - **Kein Sync direkt nach Änderungen**: Der Server synchronisiert verzögert; `task_sync` nur auf Wunsch, danach geht kein Rückgängig mehr
 - **Taskwarrior-Datumsformate**: today, tomorrow, eow, eom, eoq, +2d, +1w, 2025-03-15
 - **Ausgaben nach Projekt gruppieren** für bessere Übersicht

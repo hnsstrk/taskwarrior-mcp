@@ -404,6 +404,12 @@ class TaskwarriorClient:
         """Löscht einen Task und gibt ihn zurück (Status 'deleted')."""
         return self._mutate(uuid, ["delete"])
 
+    def reopen_task(self, uuid: str) -> dict:
+        """Setzt eine erledigte oder gelöschte Task zurück auf offen."""
+        if self.get_task(uuid).get("status") not in ("completed", "deleted"):
+            raise TaskwarriorError(f"Task {uuid} ist weder erledigt noch gelöscht")
+        return self._mutate(uuid, ["modify", "status:pending"])
+
     def start_task(self, uuid: str) -> dict:
         """Startet die Zeiterfassung für einen Task."""
         return self._mutate(uuid, ["start"])
@@ -512,6 +518,20 @@ class TaskwarriorClient:
     # ------------------------------------------------------------------
     # Sync
     # ------------------------------------------------------------------
+
+    # Schlüssel, von denen einer gesetzt sein muss, damit `task synchronize` ein Ziel hat
+    _SYNC_TARGETS = frozenset({
+        "sync.server.url", "sync.server.origin", "sync.local.server_dir",
+        "sync.gcp.bucket", "sync.aws.bucket",
+    })
+
+    def sync_configured(self) -> bool:
+        """Ist ein Sync-Ziel eingerichtet? Ohne eines arbeitet Taskwarrior nur lokal."""
+        for line in self._run(["_show"]).splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key in self._SYNC_TARGETS and value.strip():
+                return True
+        return False
 
     def sync(self) -> str:
         """Synchronisiert mit dem Taskchampion-Sync-Server.

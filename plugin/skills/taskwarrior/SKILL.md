@@ -28,17 +28,20 @@ description: "Taskwarrior task management. Use when the user discusses tasks, to
 - `task_annotate(uuid, text)` / `task_denotate(uuid, text)` — Annotation anhängen bzw. entfernen
 - `task_append(uuid, text)` / `task_prepend(uuid, text)` — Beschreibung ergänzen
 - `task_done(uuid)` — erledigt
-- `task_delete(uuid)` — löschen (Bestätigung einholen; bis zum nächsten Sync rückgängig zu machen)
+- `task_delete(uuid)` — löschen (Bestätigung einholen; `task_reopen` holt die Task zurück)
+- `task_reopen(uuid)` — erledigte oder gelöschte Task wieder öffnen
 - `task_start(uuid)` / `task_stop(uuid)` — Zeiterfassung
 - `task_context_set(name)` — Kontext aktivieren oder mit `none` aufheben (wirkt auch im Terminal)
 - `task_undo(confirm?)` — **zweistufig**: ohne `confirm` zeigen, was zurückgenommen würde, dem Benutzer vorlegen, dann `confirm=true`
 - `task_purge(uuids, confirm?)` — gelöschte Tasks endgültig entfernen, zweistufig, nur nach ausdrücklicher Zustimmung
 - `task_import(tasks, confirm?)` — JSON einspielen, zweistufig; vorhandene UUIDs werden überschrieben
-- `task_sync()` — sofort synchronisieren (danach kein Rückgängig mehr)
+- `task_sync()` — sofort synchronisieren (danach kein `task_undo` mehr)
+- `task_changes(run_id?, since_id?, limit?)` — Änderungsprotokoll des Servers
+- `task_revert(run_id | change_ids, confirm?)` — **zweistufig**: protokollierte Änderungen gezielt zurücknehmen, auch nach dem Sync
 
 ## Sync und Rückgängig
 
-Der Server synchronisiert von selbst einige Minuten nach der letzten Änderung (`TW_MCP_SYNC_DELAY`). Bis dahin nimmt `task_undo` die **letzte Änderung im gesamten Bestand** zurück — auch eine aus dem Terminal. Deshalb immer erst die Vorschau zeigen. Nach einem Sync gibt es nichts mehr zurückzunehmen. `task_sync` nur aufrufen, wenn der Benutzer es will.
+Der Server synchronisiert von selbst einige Minuten nach der letzten Änderung (`TW_MCP_SYNC_DELAY`). Bis dahin nimmt `task_undo` die **letzte Änderung im gesamten Bestand** zurück — auch eine aus dem Terminal. Deshalb immer erst die Vorschau zeigen. Nach einem Sync geht `task_undo` nicht mehr; dann nimmt `task_revert` Änderungen über das Änderungsprotokoll gezielt zurück. Mehrere zusammengehörige Änderungen mit derselben `run_id` schreiben, damit sie sich gemeinsam zurücknehmen lassen. `task_sync` nur aufrufen, wenn der Benutzer es will.
 
 ## Filter-Syntax (für filter_expr)
 

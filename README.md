@@ -1,6 +1,6 @@
 # Taskwarrior MCP
 
-A complete [Taskwarrior](https://taskwarrior.org/) 3.x integration for [Claude Code](https://claude.ai/code), Claude Desktop, and any other MCP client — an MCP server with 30 tools, slash commands, specialized agents, and an auto-invoked skill.
+A complete [Taskwarrior](https://taskwarrior.org/) 3.x integration for [Claude Code](https://claude.ai/code), Claude Desktop, and any other MCP client — an MCP server with 33 tools, slash commands, specialized agents, and an auto-invoked skill.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-%3E%3D3.11-blue.svg)](https://www.python.org/)
@@ -8,7 +8,7 @@ A complete [Taskwarrior](https://taskwarrior.org/) 3.x integration for [Claude C
 
 ## Features
 
-- **30 MCP Tools** -- the full Taskwarrior workflow: create, log, duplicate, modify, complete, delete, start/stop, annotations, dependencies, UDAs, contexts, reports, undo, sync, purge and import
+- **33 MCP Tools** -- the full Taskwarrior workflow: create, log, duplicate, modify, complete, delete, start/stop, annotations, dependencies, UDAs, contexts, reports, undo, sync, purge and import, plus a change log with targeted revert
 - **Undo with preview** -- `task_undo` first shows what would be reverted, then reverts on confirmation
 - **Delayed sync** -- syncs with your Taskchampion sync server a configurable time after the last change, leaving a window for undo
 - **Tool annotations** -- every tool declares whether it is read-only or destructive, so clients can skip or require confirmations accordingly
@@ -94,13 +94,85 @@ Once installed, you can interact with Taskwarrior directly through Claude Code:
 
 The skill activates automatically whenever you mention tasks, todos, or deadlines. You can also use the slash commands for structured workflows.
 
+## Desktop App: Vergissmeinnicht
+
+Vergissmeinnicht is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app's interface is in German.
+
+**What you need**
+
+- The Claude desktop app for macOS or Windows. In a browser the app cannot reach Taskwarrior.
+- Taskwarrior 3 and this server, version 0.3.0 or newer.
+- No sync server. Without one, your tasks stay on this computer and the app shows "Nur lokal". With one, the app shows the sync state.
+
+### Setup on macOS
+
+1. Install Taskwarrior and uv with [Homebrew](https://brew.sh/):
+
+   ```bash
+   brew install task uv
+   ```
+
+2. Install the server:
+
+   ```bash
+   uv tool install "git+https://github.com/hnsstrk/taskwarrior-mcp#subdirectory=mcp-server"
+   ```
+
+3. Register it in the Claude desktop app. Open `~/Library/Application Support/Claude/claude_desktop_config.json` and add the server. The name must be `taskwarrior`, because that is the name the app asks for. Use absolute paths, because the Claude app does not inherit your shell's `PATH`: `which taskwarrior-mcp` and `which task` print them.
+
+   ```json
+   {
+     "mcpServers": {
+       "taskwarrior": {
+         "command": "/Users/you/.local/bin/taskwarrior-mcp",
+         "env": { "TW_MCP_TASK_BINARY": "/opt/homebrew/bin/task" }
+       }
+     }
+   }
+   ```
+
+4. Quit the Claude app completely and open it again.
+5. Open the Vergissmeinnicht link in the Claude desktop app. To get an app of its own, choose "Als App installieren" at the bottom left.
+
+### Setup on Windows (not tested)
+
+Taskwarrior runs on Windows only inside the Windows Subsystem for Linux (WSL); the [Taskwarrior download page](https://taskwarrior.org/download/) says so. The server therefore runs in WSL, and the Claude app starts it there.
+
+1. Install WSL with a Linux distribution, for example Ubuntu: `wsl --install` in PowerShell.
+2. Inside WSL, install Taskwarrior 3 and [uv](https://docs.astral.sh/uv/). Many distributions still ship Taskwarrior 2; then build Taskwarrior 3 from source as described on the download page.
+3. Inside WSL, install the server with the `uv tool install` command from the macOS steps.
+4. Register it in `%APPDATA%\Claude\claude_desktop_config.json`, again under the name `taskwarrior`, with the absolute path that `which taskwarrior-mcp` prints inside WSL:
+
+   ```json
+   {
+     "mcpServers": {
+       "taskwarrior": {
+         "command": "wsl.exe",
+         "args": ["-e", "/home/you/.local/bin/taskwarrior-mcp"]
+       }
+     }
+   }
+   ```
+
+5. Restart the Claude app and open the Vergissmeinnicht link as on macOS.
+
 ## Sync and Undo
 
 Taskwarrior 3 can only undo changes that have **not been synced yet** — after `task sync` there is nothing left to undo. The server therefore syncs **delayed**: every write restarts a timer, and `TW_MCP_SYNC_DELAY` seconds (default 120) after the last change it runs `task synchronize`. Until then, `task_undo` works. On shutdown, pending changes are synced. `task_sync` syncs immediately, `task_sync_status` shows whether changes are waiting.
 
-Sync must be configured in Taskwarrior itself (`sync.server.url`, `sync.server.client_id`, `sync.encryption_secret`, or `sync.local.server_dir`). Without it the delayed sync only logs a warning.
+Sync is optional and configured in Taskwarrior itself (`sync.server.url`, `sync.server.client_id` and `sync.encryption_secret` for a Taskchampion sync server, or `sync.local.server_dir`, `sync.gcp.*`, `sync.aws.*`). Without a sync target the server works locally: it never syncs on its own, `task_sync_status` reports `configured: false`, and `task_sync` refuses with a clear message. The server checks this at startup, so restart it after setting up sync.
 
 `task_undo` reverts the **last change in the whole task database** — including one made in the terminal. Call it without `confirm` first to see the operations, then with `confirm=true`.
+
+### Change log and revert
+
+Every write through the server is recorded with the task's state before and after in `$XDG_STATE_HOME/taskwarrior-mcp/changes.jsonl` (default `~/.local/state/...`, override with `TW_MCP_CHANGE_LOG`). Write tools accept an optional `run_id` that groups the changes of one request, and `if_modified` (the task's `modified` value) to refuse a write when the task changed in the meantime.
+
+- `task_changes` lists the log, newest first.
+- `task_revert` reverts one request (`run_id`) or single changes (`change_ids`) by writing counter-changes — this works **after a sync**, unlike `task_undo`. Fields changed by someone else in the meantime are left alone and reported as conflicts.
+- `task_reopen` sets a completed or deleted task back to pending.
+
+Only changes made through the server are logged, not those from the terminal.
 
 ## Configuration
 
@@ -114,6 +186,7 @@ All settings are configured via environment variables with the prefix `TW_MCP_`:
 | `TW_MCP_DEFAULT_LIMIT` | `50` | Default limit for task listings |
 | `TW_MCP_COMMAND_TIMEOUT` | `30` | Timeout in seconds |
 | `TW_MCP_LOG_LEVEL` | `INFO` | Log level (DEBUG, INFO, WARNING, ERROR) |
+| `TW_MCP_CHANGE_LOG` | `~/.local/state/taskwarrior-mcp/changes.jsonl` | Path of the change log for `task_changes` / `task_revert` |
 | `TW_MCP_SYNC_DELAY` | `120` | Seconds after the last change until the automatic sync; `0` = after every change, negative = never automatically |
 
 `TW_MCP_AUTO_SYNC` from 0.1.x is gone; use `TW_MCP_SYNC_DELAY`.
@@ -146,6 +219,7 @@ claude mcp add --transport stdio --scope user taskwarrior \
 | `task_udas` | Names of user-defined attributes |
 | `task_contexts` | Defined contexts with read/write filters and the active one |
 | `task_sync_status` | Whether changes are waiting for the delayed sync; last sync and last error |
+| `task_changes` | Change log of writes made through the server, optionally per `run_id` |
 
 ### Write Tools
 
@@ -158,10 +232,12 @@ claude mcp add --transport stdio --scope user taskwarrior \
 | `task_annotate` / `task_denotate` | Add or remove an annotation |
 | `task_append` / `task_prepend` | Add text to the end or start of the description |
 | `task_done` | Mark a task as completed |
-| `task_delete` | Delete a task (status `deleted`; undoable until the next sync) — annotated destructive |
+| `task_delete` | Delete a task (status `deleted`; `task_reopen` brings it back) — annotated destructive |
+| `task_reopen` | Set a completed or deleted task back to pending |
 | `task_start` / `task_stop` | Start or stop time tracking |
 | `task_context_set` | Activate a defined context or clear it (`none`) |
 | `task_undo` | Two-step: preview, then revert the last change — annotated destructive |
+| `task_revert` | Two-step: revert logged changes of one `run_id` or by number, also after a sync — annotated destructive |
 | `task_purge` | Two-step: permanently remove deleted tasks, on all synced devices — annotated destructive |
 | `task_import` | Two-step: import tasks in `task export` JSON; existing UUIDs are overwritten — annotated destructive |
 | `task_sync` | Sync immediately with the Taskchampion sync server |
@@ -259,7 +335,7 @@ taskwarrior-mcp/
 │   └── marketplace.json           # Claude Code plugin registry entry
 ├── mcp-server/                    # Python MCP server (not on PyPI)
 │   ├── src/taskwarrior_mcp/
-│   │   ├── server.py              # MCPServer instance, 30 tools, delayed sync
+│   │   ├── server.py              # MCPServer instance, 33 tools, delayed sync
 │   │   ├── taskwarrior.py         # CLI wrapper (subprocess, shell=False)
 │   │   ├── models.py              # Pydantic v2 input validation
 │   │   └── config.py              # pydantic-settings, env prefix TW_MCP_

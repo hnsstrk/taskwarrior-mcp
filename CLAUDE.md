@@ -33,7 +33,8 @@ claude --plugin-dir plugin/
 
 ### MCP Server (`mcp-server/src/taskwarrior_mcp/`)
 
-- **`server.py`** — `MCPServer` instance (MCP SDK 2.x), lifespan pattern for client init, `SyncScheduler` for the delayed sync, 30 tools with `ToolAnnotations` (read-only / destructive). Tool errors are raised as `ToolError` so the model sees the message
+- **`server.py`** — `MCPServer` instance (MCP SDK 2.x), lifespan pattern for client init, `SyncScheduler` for the delayed sync, 33 tools with `ToolAnnotations` (read-only / destructive). Tool errors are raised as `ToolError` so the model sees the message
+- **`changelog.py`** — `ChangeLog` (JSON lines, state before/after per write) and `plan_revert` for counter-changes; used by `task_changes` / `task_revert`
 - **`taskwarrior.py`** — `TaskwarriorClient` class wrapping the Taskwarrior 3.x CLI via `subprocess.run()`; a lock serializes calls so the background sync never runs concurrently with a write
 - **`models.py`** — Pydantic v2 input validation with shell-injection prevention
 - **`config.py`** — `pydantic-settings` BaseSettings, env prefix `TW_MCP_`
@@ -61,7 +62,8 @@ claude --plugin-dir plugin/
 13. **Undo vs. sync** — Taskwarrior 3 cannot undo anything after a sync. Writes call `SyncScheduler.touch()`; the sync runs `TW_MCP_SYNC_DELAY` seconds after the last write. Never sync directly after a write
 14. **Previews by declining** — `task_undo`, `task_purge` and `task_import` are two-step (`confirm=False` first). Undo/purge previews run with `rc.confirmation=yes` and empty stdin so Taskwarrior declines by itself
 15. **Taskwarrior 3.x only** — the client refuses to start on 2.x
-16. **Tests never touch real data or the real sync server** — integration tests use `tmp_path` replicas; sync tests use `sync.local.server_dir`
+16. **Every write goes through `_logged`** in `server.py`, so it lands in the change log; a write that bypasses it cannot be reverted with `task_revert`
+17. **Tests never touch real data or the real sync server** — integration tests use `tmp_path` replicas; sync tests use `sync.local.server_dir`; an autouse fixture points `TW_MCP_CHANGE_LOG` into `tmp_path`
 
 ## Key Dependencies
 

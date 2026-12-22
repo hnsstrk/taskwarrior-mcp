@@ -1,5 +1,8 @@
 """Konfiguration für den Taskwarrior MCP Server via Pydantic BaseSettings."""
 
+import os
+from pathlib import Path
+
 from pydantic_settings import BaseSettings
 
 
@@ -24,5 +27,14 @@ class Settings(BaseSettings):
     # Nach einem Sync lässt sich in Taskwarrior 3 nichts mehr rückgängig
     # machen — die Verzögerung ist das Fenster für task_undo.
     sync_delay: int = 120
+    # Änderungsprotokoll für task_changes und task_revert.
+    # Leer = $XDG_STATE_HOME/taskwarrior-mcp/changes.jsonl (sonst ~/.local/state/...)
+    change_log: str | None = None
 
     model_config = {"env_prefix": "TW_MCP_"}
+
+    def change_log_path(self) -> Path:
+        if self.change_log:
+            return Path(self.change_log).expanduser()
+        state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+        return Path(state) / "taskwarrior-mcp" / "changes.jsonl"
