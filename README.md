@@ -1,28 +1,31 @@
 # Taskwarrior MCP
 
-A complete [Taskwarrior](https://taskwarrior.org/) integration for [Claude Code](https://claude.ai/code) — MCP server with 11 tools, slash commands, specialized agents, and an auto-invoked skill.
+A complete [Taskwarrior](https://taskwarrior.org/) 3.x integration for [Claude Code](https://claude.ai/code), Claude Desktop, and any other MCP client — an MCP server with 30 tools, slash commands, specialized agents, and an auto-invoked skill.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-%3E%3D3.11-blue.svg)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-Compatible-green.svg)](https://modelcontextprotocol.io/)
 
 ## Features
 
-- **11 MCP Tools** -- Create, list, modify, complete, delete, start/stop tasks, query projects, tags, and statistics
+- **30 MCP Tools** -- the full Taskwarrior workflow: create, log, duplicate, modify, complete, delete, start/stop, annotations, dependencies, UDAs, contexts, reports, undo, sync, purge and import
+- **Undo with preview** -- `task_undo` first shows what would be reverted, then reverts on confirmation
+- **Delayed sync** -- syncs with your Taskchampion sync server a configurable time after the last change, leaving a window for undo
+- **Tool annotations** -- every tool declares whether it is read-only or destructive, so clients can skip or require confirmations accordingly
+- **Structured output** -- tools return JSON objects and lists, not CLI text
 - **4 Slash Commands** -- `/task-review`, `/task-plan`, `/task-inbox`, `/task-sync`
 - **2 Specialized Agents** -- `task-manager` (full write access) and `task-reviewer` (read-only analysis)
 - **Auto-Skill** -- Activates automatically when context involves tasks, todos, or deadlines
-- **Hooks** -- Visual feedback after write operations
 - **Shell-Injection Prevention** -- Pydantic validation on all inputs, `subprocess` with `shell=False`
 - **Filter Injection Prevention** -- `filter_expr` may not contain Taskwarrior commands (`delete`, `execute`, …) or `rc` overrides; command abbreviations are disabled
-- **Taskwarrior 2.x and 3.x** -- Supports both major versions
+- **Secrets stay private** -- `task_config` masks sync secrets, client IDs, passwords and tokens
 
 ## Prerequisites
 
-- [Taskwarrior](https://taskwarrior.org/) 2.x or 3.x (must be in `$PATH`)
-- Python >= 3.10
+- [Taskwarrior](https://taskwarrior.org/) **3.x** (must be in `$PATH`; 2.x is no longer supported since 0.2.0)
+- Python >= 3.11
 - [uv](https://docs.astral.sh/uv/)
-- [Claude Code](https://claude.ai/code)
+- [Claude Code](https://claude.ai/code) and/or Claude Desktop
 
 ## Installation
 
@@ -34,9 +37,11 @@ cd taskwarrior-mcp
 uv tool install -e ./mcp-server
 ```
 
-This installs `taskwarrior-mcp` as an editable tool. Code changes take effect immediately.
+This installs `taskwarrior-mcp` as an editable tool. Code changes take effect after the MCP client restarts the server.
 
-### 2. Register the MCP Server in Claude Code
+### 2. Register the MCP Server
+
+**Claude Code:**
 
 ```bash
 claude mcp add --transport stdio --scope user taskwarrior \
@@ -44,7 +49,23 @@ claude mcp add --transport stdio --scope user taskwarrior \
   -- taskwarrior-mcp
 ```
 
-### 3. Load the Plugin
+**Claude Desktop** — add to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`), using the absolute path from `which taskwarrior-mcp`, because Claude Desktop does not inherit your shell's `PATH`:
+
+```json
+{
+  "mcpServers": {
+    "taskwarrior": {
+      "command": "/Users/you/.local/bin/taskwarrior-mcp",
+      "env": {
+        "TW_MCP_LOG_LEVEL": "WARNING",
+        "TW_MCP_TASK_BINARY": "/opt/homebrew/bin/task"
+      }
+    }
+  }
+}
+```
+
+### 3. Load the Plugin (optional, Claude Code)
 
 ```bash
 claude --plugin-dir /path/to/taskwarrior-mcp/plugin
@@ -56,6 +77,8 @@ For persistent access, add a shell alias to your `~/.zshrc` or `~/.bashrc`:
 alias claude='claude --plugin-dir /path/to/taskwarrior-mcp/plugin'
 ```
 
+The plugin's own `.mcp.json` starts the server from GitHub via `uvx`. If you registered a local install in step 2, both point to the same tools.
+
 ## Quick Start
 
 Once installed, you can interact with Taskwarrior directly through Claude Code:
@@ -63,11 +86,21 @@ Once installed, you can interact with Taskwarrior directly through Claude Code:
 ```
 > What are my open tasks?
 > Create a task "Review PR #42" with high priority, due end of week, in project Dev
-> Mark task a1b2c3d4 as done
+> Add a note to the PR task: "waiting for CI"
+> The release task depends on the review task
+> Undo that
 > /task-review
 ```
 
 The skill activates automatically whenever you mention tasks, todos, or deadlines. You can also use the slash commands for structured workflows.
+
+## Sync and Undo
+
+Taskwarrior 3 can only undo changes that have **not been synced yet** — after `task sync` there is nothing left to undo. The server therefore syncs **delayed**: every write restarts a timer, and `TW_MCP_SYNC_DELAY` seconds (default 120) after the last change it runs `task synchronize`. Until then, `task_undo` works. On shutdown, pending changes are synced. `task_sync` syncs immediately, `task_sync_status` shows whether changes are waiting.
+
+Sync must be configured in Taskwarrior itself (`sync.server.url`, `sync.server.client_id`, `sync.encryption_secret`, or `sync.local.server_dir`). Without it the delayed sync only logs a warning.
+
+`task_undo` reverts the **last change in the whole task database** — including one made in the terminal. Call it without `confirm` first to see the operations, then with `confirm=true`.
 
 ## Configuration
 
@@ -81,58 +114,80 @@ All settings are configured via environment variables with the prefix `TW_MCP_`:
 | `TW_MCP_DEFAULT_LIMIT` | `50` | Default limit for task listings |
 | `TW_MCP_COMMAND_TIMEOUT` | `30` | Timeout in seconds |
 | `TW_MCP_LOG_LEVEL` | `INFO` | Log level (DEBUG, INFO, WARNING, ERROR) |
-| `TW_MCP_AUTO_SYNC` | `false` | Automatic `task sync` after write operations |
+| `TW_MCP_SYNC_DELAY` | `120` | Seconds after the last change until the automatic sync; `0` = after every change, negative = never automatically |
+
+`TW_MCP_AUTO_SYNC` from 0.1.x is gone; use `TW_MCP_SYNC_DELAY`.
 
 Set environment variables when registering the MCP server:
 
 ```bash
 claude mcp add --transport stdio --scope user taskwarrior \
   --env TW_MCP_LOG_LEVEL=WARNING \
-  --env TW_MCP_TASK_DATA=/path/to/data \
+  --env TW_MCP_SYNC_DELAY=300 \
   -- taskwarrior-mcp
 ```
 
 ## Available Tools
 
-### Read Tools
+### Read Tools (annotated read-only)
 
 | Tool | Description |
 |------|-------------|
-| `task_list` | List tasks with filters (project, tags, status, custom filter expressions) |
+| `task_list` | List tasks with filters (project, tags, status incl. `waiting`/`completed`/`deleted`/`recurring`, filter expression); sorted by urgency, due, entry or modified |
 | `task_get` | Retrieve a single task by UUID (supports UUID prefixes, min. 8 chars) |
-| `task_projects` | List all projects with task counts |
-| `task_tags` | List all tags |
-| `task_stats` | Return Taskwarrior statistics (task counts, velocity, etc.) |
+| `task_info` | Detail view of a task incl. urgency breakdown and change history |
+| `task_count` | Count tasks matching a filter |
+| `task_projects` | Projects of pending tasks with counts (JSON) |
+| `task_tags` | Tags of pending tasks with counts (JSON) |
+| `task_stats` | `task stats` as key/value pairs |
+| `task_calc` | Evaluate a date or number expression (`eow`, `now + 2d`) |
+| `task_report` | A built-in report as text: `next`, `summary`, `history.*`, `ghistory.*`, `burndown.*`, `timesheet`, `calendar`, … |
+| `task_config` | Read configuration, optionally by prefix; secrets are masked |
+| `task_udas` | Names of user-defined attributes |
+| `task_contexts` | Defined contexts with read/write filters and the active one |
+| `task_sync_status` | Whether changes are waiting for the delayed sync; last sync and last error |
 
 ### Write Tools
 
 | Tool | Description |
 |------|-------------|
-| `task_add` | Add a new task with optional project, priority, due date, tags, recurrence |
-| `task_modify` | Modify task attributes (add/remove tags, change priority, due date, etc.) |
+| `task_add` | Add a task: project, priority, due, scheduled, wait, until, recur, tags, depends, UDAs |
+| `task_log` | Record an already completed task |
+| `task_duplicate` | Copy a task, optionally with changed attributes |
+| `task_modify` | Modify attributes; add/remove tags and dependencies; set or clear UDAs |
+| `task_annotate` / `task_denotate` | Add or remove an annotation |
+| `task_append` / `task_prepend` | Add text to the end or start of the description |
 | `task_done` | Mark a task as completed |
-| `task_delete` | Permanently delete a task |
-| `task_start` | Start time tracking on a task (set to active) |
-| `task_stop` | Stop time tracking on an active task |
+| `task_delete` | Delete a task (status `deleted`; undoable until the next sync) — annotated destructive |
+| `task_start` / `task_stop` | Start or stop time tracking |
+| `task_context_set` | Activate a defined context or clear it (`none`) |
+| `task_undo` | Two-step: preview, then revert the last change — annotated destructive |
+| `task_purge` | Two-step: permanently remove deleted tasks, on all synced devices — annotated destructive |
+| `task_import` | Two-step: import tasks in `task export` JSON; existing UUIDs are overwritten — annotated destructive |
+| `task_sync` | Sync immediately with the Taskchampion sync server |
+
+Deliberately **not** exposed: `execute` (runs shell commands), `edit` (interactive editor), `config` writes, and display-only commands (`colors`, `logo`, `news`, `help`).
 
 ### Filter Syntax
 
-The `filter_expr` parameter in `task_list` supports native Taskwarrior filter syntax:
+The `filter_expr` parameter supports native Taskwarrior filter syntax:
 
 ```
 project:Work              # Filter by project
 +urgent +OVERDUE          # Tags and virtual tags
++BLOCKED +READY           # Dependency state
 due.before:eow            # Due before end of week
 priority:H                # High priority
 description.contains:meeting
-status:pending            # Status (pending/completed/deleted/waiting)
 ```
 
 ### Date Formats
 
 ```
-today, tomorrow, eow, eom, eoq, +2d, +1w, +3m, 2025-03-15
+today, tomorrow, eow, eom, eoq, +2d, +1w, +3m, 2026-03-15
 ```
+
+Use `task_calc` to check what a date expression resolves to.
 
 ## Plugin Features
 
@@ -158,7 +213,7 @@ The Taskwarrior skill auto-activates when conversation context involves tasks, t
 
 ### Hooks
 
-Post-tool-use hooks provide visual confirmation after write operations (`task_add`, `task_modify`, `task_done`, `task_delete`, `task_start`, `task_stop`).
+Post-tool-use hooks provide visual confirmation after write operations.
 
 ## Development
 
@@ -169,9 +224,9 @@ cd mcp-server
 uv sync                                          # Install dependencies
 uv run pytest                                    # Run all tests
 uv run pytest tests/unit/                        # Unit tests only
-uv run pytest tests/integration/                 # Integration tests (requires Taskwarrior)
+uv run pytest tests/integration/                 # Integration tests (requires Taskwarrior 3)
 uv run ruff check .                              # Lint
-uv run mcp dev src/taskwarrior_mcp/server.py     # MCP Inspector at localhost:6274
+uv run mcp dev src/taskwarrior_mcp/server.py     # MCP Inspector
 ```
 
 After changes to `pyproject.toml`, reinstall (run from the repo root):
@@ -183,8 +238,8 @@ uv tool install -e ./mcp-server --force
 ### Testing
 
 - **Unit tests** mock `subprocess.run` and verify `shell=False` in every test
-- **Integration tests** use a real Taskwarrior instance in an isolated environment via `tmp_path`
-- **Async tests** use `pytest-asyncio` for async tool handlers
+- **Integration tests** use a real Taskwarrior instance in an isolated environment via `tmp_path`; sync tests sync into a local directory (`sync.local.server_dir`), never to a real server
+- **Protocol tests** call the tools through the in-memory MCP client, including annotations and error messages
 
 ### Plugin Testing
 
@@ -204,13 +259,13 @@ taskwarrior-mcp/
 │   └── marketplace.json           # Claude Code plugin registry entry
 ├── mcp-server/                    # Python MCP server (not on PyPI)
 │   ├── src/taskwarrior_mcp/
-│   │   ├── server.py              # FastMCP instance, 11 tool handlers
+│   │   ├── server.py              # MCPServer instance, 30 tools, delayed sync
 │   │   ├── taskwarrior.py         # CLI wrapper (subprocess, shell=False)
 │   │   ├── models.py              # Pydantic v2 input validation
 │   │   └── config.py              # pydantic-settings, env prefix TW_MCP_
 │   └── tests/
 │       ├── unit/                   # Mocked subprocess tests
-│       └── integration/            # Real Taskwarrior tests
+│       └── integration/            # Real Taskwarrior and MCP protocol tests
 │
 └── plugin/                         # Claude Code plugin
     ├── .claude-plugin/plugin.json  # Plugin manifest
@@ -226,7 +281,9 @@ taskwarrior-mcp/
 - **UUIDs only** -- Integer task IDs change on every mutation; all operations use UUIDs
 - **`shell=False` enforced** -- All subprocess calls use list arguments, never shell execution
 - **`shlex.split()` for filters** -- Properly handles quoted strings in filter expressions
-- **Exit code 1 is not an error** -- Taskwarrior returns 1 for "no matching tasks"
+- **Exit code 1 is not an error for queries** -- Taskwarrior returns 1 for "no matching tasks"; for single-task mutations and sync it is
+- **Full command names** -- command abbreviations are disabled, so the server calls `synchronize`, `information`, etc. by their full names
+- **Previews by declining** -- undo and purge previews run with `rc.confirmation=yes` and no input, so Taskwarrior itself declines after listing what it would do
 - **No `print()` in MCP server** -- stdio is reserved for the MCP protocol; logging goes to stderr
 
 ## Contributing

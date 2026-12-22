@@ -33,8 +33,8 @@ claude --plugin-dir plugin/
 
 ### MCP Server (`mcp-server/src/taskwarrior_mcp/`)
 
-- **`server.py`** — FastMCP instance with `json_response=True`, lifespan pattern for client init, 11 tools (task_add, task_list, task_get, task_modify, task_done, task_delete, task_start, task_stop, task_projects, task_tags, task_stats)
-- **`taskwarrior.py`** — `TaskwarriorClient` class wrapping Taskwarrior CLI via `subprocess.run()`. Handles TW 2.x/3.x differences
+- **`server.py`** — `MCPServer` instance (MCP SDK 2.x), lifespan pattern for client init, `SyncScheduler` for the delayed sync, 30 tools with `ToolAnnotations` (read-only / destructive). Tool errors are raised as `ToolError` so the model sees the message
+- **`taskwarrior.py`** — `TaskwarriorClient` class wrapping the Taskwarrior 3.x CLI via `subprocess.run()`; a lock serializes calls so the background sync never runs concurrently with a write
 - **`models.py`** — Pydantic v2 input validation with shell-injection prevention
 - **`config.py`** — `pydantic-settings` BaseSettings, env prefix `TW_MCP_`
 
@@ -57,10 +57,15 @@ claude --plugin-dir plugin/
 9. **`${PLUGIN_DIR}` does not exist** in Claude Code — `.mcp.json` must use `uvx` or absolute paths
 10. **`pydantic-settings` is a separate package** since Pydantic v2
 11. **Taskwarrior-level injection** — `filter_expr` is parsed by Taskwarrior itself. `TaskwarriorClient.split_filter()` rejects command words (from `task _commands` plus a fixed list) and `rc.`/`rc:` overrides; `rc.abbreviation.minimum=100` stops abbreviations like `del` → `delete`. This, not the shell-character block, is what protects against injected filters (`shell=False` means no shell is involved)
+12. **Full command names only** — `rc.abbreviation.minimum=100` disables abbreviations, so `sync` is *not* `synchronize` any more but a filter word (silent no-op, exit 1). Always call commands by their full name (`synchronize`, `information`)
+13. **Undo vs. sync** — Taskwarrior 3 cannot undo anything after a sync. Writes call `SyncScheduler.touch()`; the sync runs `TW_MCP_SYNC_DELAY` seconds after the last write. Never sync directly after a write
+14. **Previews by declining** — `task_undo`, `task_purge` and `task_import` are two-step (`confirm=False` first). Undo/purge previews run with `rc.confirmation=yes` and empty stdin so Taskwarrior declines by itself
+15. **Taskwarrior 3.x only** — the client refuses to start on 2.x
+16. **Tests never touch real data or the real sync server** — integration tests use `tmp_path` replicas; sync tests use `sync.local.server_dir`
 
 ## Key Dependencies
 
-- Python ≥3.10, `mcp[cli]>=1.25,<2`, `pydantic>=2.0`, `pydantic-settings>=2.0`
+- Python ≥3.11, `mcp[cli]>=2.3,<3` (MCP SDK 2.x: `from mcp.server import MCPServer`), `pydantic>=2.0`, `pydantic-settings>=2.0`
 - Dev: `pytest>=8.0`, `pytest-asyncio>=0.23`, `ruff>=0.4`
 - Build backend: `hatchling`
 - Package manager: `uv`
@@ -70,6 +75,7 @@ claude --plugin-dir plugin/
 - **Unit tests**: mock `subprocess.run`, verify `shell=False` in every test
 - **Integration tests**: real Taskwarrior in isolated environment via `tmp_path` fixture in `conftest.py`
 - **Async**: use `pytest-asyncio` for async tool tests
+- **Protocol tests**: `from mcp import Client`; `async with Client(mcp)` runs the server in memory (`tests/integration/test_server.py`)
 
 ## MCP Tool Naming
 

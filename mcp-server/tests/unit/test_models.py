@@ -16,7 +16,7 @@ from taskwarrior_mcp.models import TaskAddInput, TaskListInput, TaskModifyInput,
 class TestShellInjectionPrevention:
     """Testet die Shell-Injection-Abwehr."""
 
-    INJECTION_STRINGS = [
+    INJECTION_STRINGS = (
         "Task; rm -rf /",
         "Task | cat /etc/passwd",
         "Task & background_cmd",
@@ -25,7 +25,7 @@ class TestShellInjectionPrevention:
         "Task ${HOME}",
         "Task { echo evil }",
         "Task \\ escaped",
-    ]
+    )
 
     @pytest.mark.parametrize("evil_input", INJECTION_STRINGS)
     def test_blocks_shell_injection_in_description(self, evil_input: str):
@@ -245,7 +245,7 @@ class TestTaskListInput:
 
     def test_limit_too_large_raises(self):
         with pytest.raises(ValidationError):
-            TaskListInput(limit=1001)
+            TaskListInput(limit=10001)
 
     def test_limit_zero_raises(self):
         with pytest.raises(ValidationError):
@@ -264,3 +264,52 @@ class TestTaskListInput:
     def test_invalid_status_raises(self, status: str):
         with pytest.raises(ValidationError):
             TaskListInput(status=status)
+
+
+class TestV02Models:
+    """Neue Eingaben ab v0.2."""
+
+    def test_add_with_depends_and_udas(self):
+        from taskwarrior_mcp.models import TaskAddInput
+        inp = TaskAddInput(description="X", depends=["12345678"], udas={"estimate": "3"}, until="eom")
+        assert inp.attrs() == {"depends": ["12345678"], "udas": {"estimate": "3"}, "until": "eom"}
+
+    @pytest.mark.parametrize("udas", [{"1bad": "x"}, {"ok": "a;b"}, {"a b": "x"}])
+    def test_bad_udas_rejected(self, udas):
+        from taskwarrior_mcp.models import TaskAddInput
+        with pytest.raises(ValidationError):
+            TaskAddInput(description="X", udas=udas)
+
+    def test_bad_depends_rejected(self):
+        from taskwarrior_mcp.models import TaskModifyInput
+        with pytest.raises(ValidationError):
+            TaskModifyInput(uuid="12345678", depends_add=["nicht-hex"])
+
+    def test_modify_attrs_include_description(self):
+        from taskwarrior_mcp.models import TaskModifyInput
+        inp = TaskModifyInput(uuid="12345678", description="Neu", priority="")
+        assert inp.attrs() == {"description": "Neu", "priority": ""}
+
+    def test_text_input_blocks_shell_chars(self):
+        from taskwarrior_mcp.models import TextInput
+        with pytest.raises(ValidationError):
+            TextInput(uuid="12345678", text="a`b`")
+
+    @pytest.mark.parametrize("name", ["arbeit", "none", "privat-2"])
+    def test_context_names(self, name):
+        from taskwarrior_mcp.models import NameInput
+        assert NameInput(name=name).name == name
+
+    def test_context_name_rejected(self):
+        from taskwarrior_mcp.models import NameInput
+        with pytest.raises(ValidationError):
+            NameInput(name="rc.data")
+
+    def test_import_needs_description(self):
+        from taskwarrior_mcp.models import ImportInput
+        with pytest.raises(ValidationError):
+            ImportInput(tasks=[{"status": "pending"}])
+
+    def test_list_sort_validated(self):
+        with pytest.raises(ValidationError):
+            TaskListInput(sort="zufall")

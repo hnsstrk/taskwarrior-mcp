@@ -6,8 +6,8 @@ Tests werden übersprungen wenn Taskwarrior nicht installiert ist.
 
 import pytest
 
-from tests.conftest import requires_taskwarrior
 from taskwarrior_mcp.taskwarrior import TaskwarriorClient, TaskwarriorError
+from tests.conftest import requires_taskwarrior
 
 
 @requires_taskwarrior
@@ -172,19 +172,27 @@ class TestFilterInjection:
 class TestProjectsAndTags:
     """Tests für Metadaten-Abfragen."""
 
-    def test_get_projects_returns_string(self, isolated_client: TaskwarriorClient):
-        isolated_client.add_task("Test", project="TestProjekt")
-        result = isolated_client.get_projects()
-        assert isinstance(result, str)
+    def test_get_projects_counts_pending(self, isolated_client: TaskwarriorClient):
+        isolated_client.add_task("A", project="Arbeit.Bericht")
+        isolated_client.add_task("B", project="Arbeit.Bericht")
+        isolated_client.add_task("C", project="Privat")
+        assert isolated_client.get_projects() == [
+            {"project": "Arbeit.Bericht", "pending": 2},
+            {"project": "Privat", "pending": 1},
+        ]
 
-    def test_get_tags_returns_string(self, isolated_client: TaskwarriorClient):
-        isolated_client.add_task("Test", tags=["test-tag"])
-        result = isolated_client.get_tags()
-        assert isinstance(result, str)
+    def test_get_tags_counts_pending(self, isolated_client: TaskwarriorClient):
+        isolated_client.add_task("A", tags=["home", "x"])
+        isolated_client.add_task("B", tags=["home"])
+        assert isolated_client.get_tags() == [
+            {"tag": "home", "pending": 2},
+            {"tag": "x", "pending": 1},
+        ]
 
-    def test_get_stats_returns_string(self, isolated_client: TaskwarriorClient):
-        result = isolated_client.get_stats()
-        assert isinstance(result, str)
+    def test_get_stats_is_dict(self, isolated_client: TaskwarriorClient):
+        isolated_client.add_task("A")
+        stats = isolated_client.get_stats()
+        assert stats["Pending"] == "1"
 
 
 @requires_taskwarrior
@@ -193,4 +201,4 @@ class TestVersionDetection:
 
     def test_client_detects_version(self, isolated_client: TaskwarriorClient):
         assert isolated_client.version != ""
-        assert isolated_client.major_version in (2, 3)
+        assert isolated_client.major_version >= 3

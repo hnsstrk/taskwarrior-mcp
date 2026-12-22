@@ -10,6 +10,7 @@ class Settings(BaseSettings):
         TW_MCP_TASK_BINARY=task
         TW_MCP_DEFAULT_LIMIT=100
         TW_MCP_LOG_LEVEL=DEBUG
+        TW_MCP_SYNC_DELAY=120
     """
 
     task_binary: str = "task"
@@ -18,6 +19,10 @@ class Settings(BaseSettings):
     default_limit: int = 50
     command_timeout: int = 30
     log_level: str = "INFO"
-    auto_sync: bool = False             # task sync nach Schreiboperationen
+    # Sekunden zwischen der letzten Schreiboperation und dem automatischen
+    # `task sync`. 0 = sofort nach jeder Änderung, negativ = nie automatisch.
+    # Nach einem Sync lässt sich in Taskwarrior 3 nichts mehr rückgängig
+    # machen — die Verzögerung ist das Fenster für task_undo.
+    sync_delay: int = 120
 
     model_config = {"env_prefix": "TW_MCP_"}

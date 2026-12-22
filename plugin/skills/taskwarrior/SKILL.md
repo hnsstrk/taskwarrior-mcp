@@ -6,20 +6,39 @@ description: "Taskwarrior task management. Use when the user discusses tasks, to
 
 ## MCP Tools (Server: taskwarrior)
 
-### Lesen
-- `task_list(filter_expr?, project?, tags?, status?, limit?)` — Tasks filtern und auflisten
+### Lesen (nur lesend)
+- `task_list(filter_expr?, project?, tags?, status?, limit?, sort?)` — Tasks filtern; status: pending (Standard), waiting, completed, deleted, recurring; sort: urgency (Standard), due, entry, modified, none
 - `task_get(uuid)` — Einzelnen Task per UUID abrufen
-- `task_projects()` — Alle Projekte mit Task-Counts
-- `task_tags()` — Alle verwendeten Tags
-- `task_stats()` — Statistiken und Übersicht
+- `task_info(uuid)` — Detailansicht mit Dringlichkeits-Rechnung und Änderungsverlauf
+- `task_count(filter_expr?)` — Anzahl passender Tasks
+- `task_projects()` / `task_tags()` — Projekte bzw. Tags offener Tasks mit Anzahl (JSON)
+- `task_stats()` — Statistik als Schlüssel-Wert-Paare
+- `task_calc(expression)` — Datumsausdruck prüfen, z. B. `eow`, `now + 2d`
+- `task_report(name, filter_expr?)` — Bericht als Text: next, summary, history.weekly, ghistory.monthly, burndown.daily, timesheet, calendar …
+- `task_config(prefix?)` — Konfiguration lesen; Geheimnisse erscheinen als `***`
+- `task_udas()` — eigene Attribute (UDAs)
+- `task_contexts()` — Kontexte mit Filtern und aktivem Kontext
+- `task_sync_status()` — warten Änderungen auf den Sync? (bis dahin geht Rückgängig)
 
 ### Schreiben
-- `task_add(description, project?, priority?, due?, tags?, scheduled?, wait?, recur?)` — Task erstellen, gibt UUID zurück
-- `task_modify(uuid, description?, project?, priority?, due?, tags_add?, tags_remove?, scheduled?, wait?, recur?)` — Task-Attribute ändern; leerer String leert ein Feld (z. B. `priority=""`, `due=""`)
-- `task_done(uuid)` — Task als abgeschlossen markieren, gibt den Task zurück
-- `task_delete(uuid)` — Task löschen (immer Bestätigung einholen!)
-- `task_start(uuid)` — Task als aktiv markieren
-- `task_stop(uuid)` — Aktiven Task stoppen
+- `task_add(description, project?, priority?, due?, tags?, scheduled?, wait?, until?, recur?, depends?, udas?)` — Task erstellen, gibt sie mit UUID zurück
+- `task_log(description, project?, priority?, tags?, udas?)` — Erledigtes nachtragen
+- `task_duplicate(uuid, …)` — Task kopieren, optional mit Änderungen
+- `task_modify(uuid, description?, project?, priority?, due?, scheduled?, wait?, until?, recur?, tags_add?, tags_remove?, depends_add?, depends_remove?, udas?)` — leerer String leert ein Feld (z. B. `priority=""`, `due=""`)
+- `task_annotate(uuid, text)` / `task_denotate(uuid, text)` — Annotation anhängen bzw. entfernen
+- `task_append(uuid, text)` / `task_prepend(uuid, text)` — Beschreibung ergänzen
+- `task_done(uuid)` — erledigt
+- `task_delete(uuid)` — löschen (Bestätigung einholen; bis zum nächsten Sync rückgängig zu machen)
+- `task_start(uuid)` / `task_stop(uuid)` — Zeiterfassung
+- `task_context_set(name)` — Kontext aktivieren oder mit `none` aufheben (wirkt auch im Terminal)
+- `task_undo(confirm?)` — **zweistufig**: ohne `confirm` zeigen, was zurückgenommen würde, dem Benutzer vorlegen, dann `confirm=true`
+- `task_purge(uuids, confirm?)` — gelöschte Tasks endgültig entfernen, zweistufig, nur nach ausdrücklicher Zustimmung
+- `task_import(tasks, confirm?)` — JSON einspielen, zweistufig; vorhandene UUIDs werden überschrieben
+- `task_sync()` — sofort synchronisieren (danach kein Rückgängig mehr)
+
+## Sync und Rückgängig
+
+Der Server synchronisiert von selbst einige Minuten nach der letzten Änderung (`TW_MCP_SYNC_DELAY`). Bis dahin nimmt `task_undo` die **letzte Änderung im gesamten Bestand** zurück — auch eine aus dem Terminal. Deshalb immer erst die Vorschau zeigen. Nach einem Sync gibt es nichts mehr zurückzunehmen. `task_sync` nur aufrufen, wenn der Benutzer es will.
 
 ## Filter-Syntax (für filter_expr)
 
@@ -52,7 +71,9 @@ Befehlswörter (`delete`, `done`, `list` …) und `rc`-Angaben sind im Filter ge
 | `+2d` | In 2 Tagen |
 | `+1w` | In 1 Woche |
 | `+3m` | In 3 Monaten |
-| `2025-03-15` | Exaktes Datum (ISO) |
+| `2026-03-15` | Exaktes Datum (ISO) |
+
+Im Zweifel mit `task_calc` prüfen, worauf ein Ausdruck aufgelöst wird.
 
 ## Prioritäten
 
@@ -63,7 +84,7 @@ Befehlswörter (`delete`, `done`, `list` …) und `rc`-Angaben sind im Filter ge
 ## Regeln
 
 1. **IMMER UUIDs verwenden** — Integer-IDs ändern sich bei jeder Mutation, niemals für Schreiboperationen nutzen
-2. **Vor `task_delete` Bestätigung einholen** — Destruktive Operation, immer nachfragen
+2. **Vor `task_delete`, `task_undo`, `task_purge` und `task_import` Bestätigung einholen** — bei den zweistufigen Werkzeugen die Vorschau zeigen
 3. **Sprache**: Deutsch wenn der User Deutsch spricht
 4. **Tags**: Alphanumerisch mit Bindestrichen und Punkten (`[\w\-\.]+`)
 5. **Neuer Task → UUID merken**: `task_add` gibt direkt das Task-Objekt mit UUID zurück
@@ -79,6 +100,16 @@ task_list(filter_expr="+OVERDUE")
 
 # Task mit hoher Priorität und Deadline erstellen
 task_add(description="Präsentation vorbereiten", project="Work", priority="H", due="eow", tags=["präsentation"])
+
+# Abhängigkeit: Freigabe erst nach der Präsentation
+task_modify(uuid="<freigabe>", depends_add=["<präsentation>"])
+
+# Notiz anhängen
+task_annotate(uuid="a1b2c3d4", text="Folien liegen im Projektordner")
+
+# Rückgängig: erst Vorschau, dann ausführen
+task_undo()
+task_undo(confirm=True)
 
 # Task abschließen (mit UUID)
 task_done(uuid="a1b2c3d4-...")

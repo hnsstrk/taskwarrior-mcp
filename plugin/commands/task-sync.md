@@ -14,19 +14,20 @@ $ARGUMENTS (optional: "status" für nur Status ohne Sync, "full" für vollständ
 ## Ablauf
 
 ### 1. Aktueller Status (vor Sync)
+- `task_sync_status` aufrufen: Warten Änderungen auf den automatischen Sync?
 - `task_stats` aufrufen
 - Zeige: Gesamt offen, überfällig, heute fällig, aktive Tasks
 
 ### 2. Synchronisation
 Sofern `$ARGUMENTS` nicht "status" ist:
-- Führe Sync durch (wird vom MCP Server via `TW_MCP_AUTO_SYNC` gesteuert)
-- Hinweis: Sync muss in Taskwarrior konfiguriert sein (taskd oder Inthe.AM)
-- Bei Fehler: Zeige die Fehlermeldung und mögliche Ursachen
+- `task_sync` aufrufen. Vorher darauf hinweisen: Danach lässt sich nichts mehr rückgängig machen.
+- Sync muss in Taskwarrior 3 konfiguriert sein (Taskchampion-Sync-Server: `sync.server.url`, `sync.server.client_id`, `sync.encryption_secret`)
+- Bei Fehler: Zeige die Fehlermeldung und mögliche Ursachen (Server erreichbar? Konfiguration gesetzt?)
 
 ### 3. Status nach Sync
 - `task_stats` erneut aufrufen
 - Vergleiche mit Vorher-Status
-- Zeige Änderungen (neue Tasks, abgeschlossene Tasks)
+- Zeige Änderungen (neue Tasks von anderen Geräten, abgeschlossene Tasks)
 
 ### 4. Schnellübersicht
 Kompakter Überblick des aktuellen Zustands:
@@ -38,7 +39,7 @@ Kompakter Überblick des aktuellen Zustands:
 Wenn `$ARGUMENTS` "full" enthält, zusätzlich:
 - `task_projects` — Alle Projekte mit Counts
 - `task_tags` — Alle aktiven Tags
-- Top 5 Tasks nach Dringlichkeit
+- `task_list` mit `limit=5` — Top 5 Tasks nach Dringlichkeit
 
 ## Format
 
