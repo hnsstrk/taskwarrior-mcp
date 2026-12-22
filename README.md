@@ -96,7 +96,7 @@ The skill activates automatically whenever you mention tasks, todos, or deadline
 
 ## Desktop App: Vergissmeinnicht
 
-[Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app's interface is in German.
+[Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app follows the system language: German on a German system, English everywhere else.
 
 **What you need**
 
