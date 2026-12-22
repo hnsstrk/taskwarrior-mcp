@@ -4,9 +4,17 @@ description: Read-only Taskwarrior-Analyse. Nur Lesezugriff für Reviews, Report
 tools:
   - mcp__taskwarrior__task_list
   - mcp__taskwarrior__task_get
+  - mcp__taskwarrior__task_info
+  - mcp__taskwarrior__task_count
   - mcp__taskwarrior__task_projects
   - mcp__taskwarrior__task_tags
   - mcp__taskwarrior__task_stats
+  - mcp__taskwarrior__task_calc
+  - mcp__taskwarrior__task_report
+  - mcp__taskwarrior__task_config
+  - mcp__taskwarrior__task_udas
+  - mcp__taskwarrior__task_contexts
+  - mcp__taskwarrior__task_sync_status
 model: haiku
 ---
 

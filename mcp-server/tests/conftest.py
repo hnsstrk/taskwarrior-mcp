@@ -69,6 +69,35 @@ def isolated_client(isolated_settings: Settings) -> TaskwarriorClient:
     return TaskwarriorClient(isolated_settings)
 
 
+@pytest.fixture()
+def rich_client(tw_env: dict[str, str], tmp_path: Path) -> TaskwarriorClient:
+    """Isolierter Client mit lokalem Datei-Sync, einer UDA, zwei Kontexten und einem Geheimnis.
+
+    sync.local.server_dir ersetzt den Taskchampion-Server: echter Sync,
+    aber nur in tmp_path. Das Geheimnis prüft, dass task_config es verbirgt.
+    """
+    server_dir = tmp_path / "syncserver"
+    server_dir.mkdir()
+    with open(tw_env["taskrc"], "a", encoding="utf-8") as rc:
+        rc.write(
+            f"sync.local.server_dir={server_dir}\n"
+            "sync.encryption_secret=geheim-nicht-zeigen\n"
+            "uda.estimate.type=numeric\n"
+            "uda.estimate.label=Schätzung\n"
+            "context.arbeit.read=project:Arbeit\n"
+            "context.arbeit.write=project:Arbeit\n"
+            "context.privat.read=project:Privat\n"
+        )
+    return TaskwarriorClient(
+        Settings(
+            task_binary="task",
+            task_data=tw_env["data_dir"],
+            taskrc=tw_env["taskrc"],
+            command_timeout=10,
+        )
+    )
+
+
 def _is_taskwarrior_available() -> bool:
     """Prüft ob Taskwarrior auf dem System installiert ist."""
     try:

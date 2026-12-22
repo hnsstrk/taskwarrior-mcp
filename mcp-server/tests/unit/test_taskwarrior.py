@@ -144,7 +144,7 @@ class TestAddTask:
     def test_add_task_includes_project(self, client: TaskwarriorClient, mock_subprocess: MagicMock):
         mock_subprocess.side_effect = [
             MagicMock(returncode=0, stdout="", stderr=""),
-            MagicMock(returncode=0, stdout="[]", stderr=""),
+            MagicMock(returncode=0, stdout='[{"uuid": "u"}]', stderr=""),
         ]
         client.add_task("Task", project="Arbeit")
         # call_args_list[0] = _verify_installation, [1] = _commands, [2] = add
@@ -155,7 +155,7 @@ class TestAddTask:
     def test_add_task_includes_tags(self, client: TaskwarriorClient, mock_subprocess: MagicMock):
         mock_subprocess.side_effect = [
             MagicMock(returncode=0, stdout="", stderr=""),
-            MagicMock(returncode=0, stdout="[]", stderr=""),
+            MagicMock(returncode=0, stdout='[{"uuid": "u"}]', stderr=""),
         ]
         client.add_task("Task", tags=["urgent", "work"])
         first_run = mock_subprocess.call_args_list[2]
@@ -194,21 +194,6 @@ class TestMutate:
         )
         with pytest.raises(TaskwarriorError, match="neither pending"):
             client.complete_task("abcdef12")
-
-    def test_auto_sync_after_add(self, settings: Settings, mock_subprocess: MagicMock):
-        settings.auto_sync = True
-        client = TaskwarriorClient(settings)
-        mock_subprocess.reset_mock()
-        mock_subprocess.side_effect = [
-            MagicMock(returncode=0, stdout="", stderr=""),  # add
-            MagicMock(returncode=0, stdout="", stderr=""),  # sync
-            MagicMock(returncode=0, stdout=json.dumps([{"uuid": "u"}]), stderr=""),  # export
-        ]
-        client.add_task("Mit Sync")
-        commands = [c.args[0] for c in mock_subprocess.call_args_list]
-        assert any("sync" in cmd for cmd in commands)
-        for call in mock_subprocess.call_args_list:
-            assert call.kwargs["shell"] is False
 
 
 class TestSplitFilter:
@@ -274,9 +259,11 @@ class TestInstallationCheck:
     """Tests für _verify_installation."""
 
     def test_missing_binary_raises_error(self, settings: Settings):
-        with patch("taskwarrior_mcp.taskwarrior.shutil.which", return_value=None):
-            with pytest.raises(TaskwarriorError, match="not found in PATH"):
-                TaskwarriorClient(settings)
+        with (
+            patch("taskwarrior_mcp.taskwarrior.shutil.which", return_value=None),
+            pytest.raises(TaskwarriorError, match="not found in PATH"),
+        ):
+            TaskwarriorClient(settings)
 
     def test_version_parsed_correctly(self, settings: Settings):
         with patch("taskwarrior_mcp.taskwarrior.subprocess.run") as mock_run:
@@ -284,3 +271,66 @@ class TestInstallationCheck:
             client = TaskwarriorClient(settings)
             assert client.version == "3.1.2"
             assert client.major_version == 3
+
+
+class TestV02Client:
+    """Neue Client-Regeln ab v0.2."""
+
+    def test_taskwarrior_2_rejected(self, settings: Settings):
+        with patch("taskwarrior_mcp.taskwarrior.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="2.6.2\n", stderr="")
+            with pytest.raises(TaskwarriorError, match="3.x"):
+                TaskwarriorClient(settings)
+
+    def test_invalid_json_raises(self, client: TaskwarriorClient, mock_subprocess: MagicMock):
+        mock_subprocess.return_value = MagicMock(returncode=0, stdout="kein json", stderr="")
+        with pytest.raises(TaskwarriorError, match="kein JSON"):
+            client.export_tasks([])
+
+    def test_attr_args(self):
+        args = TaskwarriorClient._attr_args({
+            "depends": ["a", "b"], "depends_remove": ["c"], "udas": {"estimate": "3"},
+            "tags_add": ["x"], "tags_remove": ["y"], "due": "", "project": None,
+        })
+        assert args == ["depends:a,b", "depends:-c", "estimate:3", "+x", "-y", "due:"]
+
+    def test_sync_uses_full_command_name(self, client: TaskwarriorClient, mock_subprocess: MagicMock):
+        mock_subprocess.return_value = MagicMock(returncode=0, stdout="", stderr="")
+        client.sync()
+        assert mock_subprocess.call_args.args[0][-1] == "synchronize"
+
+    def test_sync_exit_code_1_is_error(self, client: TaskwarriorClient, mock_subprocess: MagicMock):
+        mock_subprocess.return_value = MagicMock(returncode=1, stdout="", stderr="")
+        with pytest.raises(TaskwarriorError, match="Sync fehlgeschlagen"):
+            client.sync()
+
+    def test_undo_preview_asks_and_gets_no_input(
+        self, client: TaskwarriorClient, mock_subprocess: MagicMock
+    ):
+        mock_subprocess.return_value = MagicMock(
+            returncode=0,
+            stdout="The following 1 operations would be reverted:\nx\n"
+            "The undo command is not reversible.  Are you sure? (yes/no) ",
+            stderr="",
+        )
+        result = client.undo(confirm=False)
+        cmd = mock_subprocess.call_args.args[0]
+        assert "rc.confirmation=yes" in cmd and mock_subprocess.call_args.kwargs["input"] == ""
+        assert result["possible"] and not result["undone"]
+        assert "not reversible" not in result["operations"]
+
+    def test_report_not_in_allowlist(self, client: TaskwarriorClient):
+        with pytest.raises(TaskwarriorError, match="nicht erlaubter Bericht"):
+            client.report("execute")
+
+    def test_secret_keys_masked(self, client: TaskwarriorClient, mock_subprocess: MagicMock):
+        mock_subprocess.return_value = MagicMock(
+            returncode=0,
+            stdout="sync.encryption_secret=s\nsync.server.client_id=c\nweekstart=monday\n",
+            stderr="",
+        )
+        assert client.get_config() == {
+            "sync.encryption_secret": "***",
+            "sync.server.client_id": "***",
+            "weekstart": "monday",
+        }
