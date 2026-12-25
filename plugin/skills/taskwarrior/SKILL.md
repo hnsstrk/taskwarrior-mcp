@@ -14,7 +14,7 @@ description: "Taskwarrior task management. Use when the user discusses tasks, to
 - `task_projects()` / `task_tags()` — Projekte bzw. Tags offener Tasks mit Anzahl (JSON)
 - `task_stats()` — Statistik als Schlüssel-Wert-Paare
 - `task_calc(expression)` — Datumsausdruck prüfen, z. B. `eow`, `now + 2d`
-- `task_report(name, filter_expr?)` — Bericht als Text: next, summary, history.weekly, ghistory.monthly, burndown.daily, timesheet, calendar …
+- `task_report(name, filter_expr?, width?)` — Bericht als Text mit Spaltenköpfen: next, summary, history.weekly, ghistory.monthly, burndown.daily, timesheet, calendar … `width` = Breite in Zeichen (40–400, Standard 160)
 - `task_config(prefix?)` — Konfiguration lesen; Geheimnisse erscheinen als `***`
 - `task_udas()` — eigene Attribute (UDAs)
 - `task_contexts()` — Kontexte mit Filtern und aktivem Kontext

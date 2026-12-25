@@ -129,6 +129,14 @@ class TestProtocol:
         assert invalid.is_error and "Ungültige Eingabe" in invalid.content[0].text
         assert unknown.is_error and "nicht gefunden" in unknown.content[0].text
 
+    async def test_report_width_checked(self, server_env: Path):
+        async with Client(mcp) as client:
+            await client.call_tool("task_add", {"description": "Im Bericht"})
+            narrow = await client.call_tool("task_report", {"name": "next", "width": 60})
+            wrong = await client.call_tool("task_report", {"name": "next", "width": 10})
+        assert max(len(line) for line in narrow.structured_content["result"].splitlines()) <= 60
+        assert wrong.is_error and "width" in wrong.content[0].text
+
     async def test_list_sorted_by_urgency_and_limited(self, server_env: Path):
         async with Client(mcp) as client:
             await client.call_tool("task_add", {"description": "Unwichtig"})

@@ -1,6 +1,6 @@
 [project]
 name = "taskwarrior-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "MCP server for Taskwarrior — use with Claude Code, Claude Desktop, or any MCP client"
 requires-python = ">=3.11"
 license = {text = "MIT"}

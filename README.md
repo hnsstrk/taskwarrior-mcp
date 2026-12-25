@@ -96,7 +96,7 @@ The skill activates automatically whenever you mention tasks, todos, or deadline
 
 ## Desktop App: Vergissmeinnicht
 
-[Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, and deleted tasks can be restored from its trash. The app follows the system language: German on a German system, English everywhere else.
+[Vergissmeinnicht](https://claude.ai/artifact/YQX1H5WJiWVjDixKyGYmWc) is a task app built on this server. It runs as a Claude artifact and can be installed from the Claude desktop app as an app with its own window. You talk to it in plain language ("Remind me to call the dentist on Friday", "Move everything overdue to tomorrow"), and Claude carries the request out through this server. Every change can be taken back from the app's history, deleted tasks can be restored from its trash, and Taskwarrior's standard reports are one click away. The app follows the system language: German on a German system, English everywhere else.
 
 **What you need**
 
@@ -214,7 +214,7 @@ claude mcp add --transport stdio --scope user taskwarrior \
 | `task_tags` | Tags of pending tasks with counts (JSON) |
 | `task_stats` | `task stats` as key/value pairs |
 | `task_calc` | Evaluate a date or number expression (`eow`, `now + 2d`) |
-| `task_report` | A built-in report as text: `next`, `summary`, `history.*`, `ghistory.*`, `burndown.*`, `timesheet`, `calendar`, … |
+| `task_report` | A built-in report as text, with column headers: `next`, `summary`, `history.*`, `ghistory.*`, `burndown.*`, `timesheet`, `calendar`, … Optional `width` (40–400 characters, default 160) |
 | `task_config` | Read configuration, optionally by prefix; secrets are masked |
 | `task_udas` | Names of user-defined attributes |
 | `task_contexts` | Defined contexts with read/write filters and the active one |

@@ -50,6 +50,8 @@ class TaskwarriorClient:
         "rc.bulk=0",
         "rc.json.array=on",
         "rc.color=off",
+        # Überschriften sonst trotz color=off mit ANSI-Unterstreichung
+        "rc.fontunderline=off",
         "rc.detection=off",
         "rc.defaultwidth=160",
         # Keine abgekürzten Befehle: sonst wird ein Filterwort wie "del" zu "delete"
@@ -261,14 +263,16 @@ class TaskwarriorClient:
                 stats[parts[0]] = parts[1]
         return stats
 
-    def report(self, name: str, filter_args: list[str] | None = None) -> str:
-        """Gibt einen lesenden Bericht als Text zurück."""
+    def report(self, name: str, filter_args: list[str] | None = None, width: int | None = None) -> str:
+        """Gibt einen lesenden Bericht als Text zurück, optional in `width` Zeichen Breite."""
         if name not in REPORTS:
             raise TaskwarriorError(
                 f"Unbekannter oder nicht erlaubter Bericht '{name}'. "
                 f"Erlaubt: {', '.join(sorted(REPORTS))}"
             )
-        return self._run((filter_args or []) + [name]).rstrip()
+        # Spaltenköpfe zeigen; verbose=nothing aus STANDARD_OVERRIDES unterdrückt sie
+        overrides = ["rc.verbose=label"] + ([f"rc.defaultwidth={width}"] if width else [])
+        return self._run(overrides + (filter_args or []) + [name]).rstrip()
 
     def get_config(self, prefix: str | None = None) -> dict[str, str]:
         """Konfiguration (`task _show`) ohne Geheimnisse, optional nach Präfix gefiltert."""

@@ -323,17 +323,23 @@ async def task_calc(ctx: Context, expression: str) -> str:
 
 
 @mcp.tool(annotations=READ)
-async def task_report(ctx: Context, name: str, filter_expr: str | None = None) -> str:
+async def task_report(
+    ctx: Context, name: str, filter_expr: str | None = None, width: int | None = None
+) -> str:
     """Ein Taskwarrior-Bericht als Text, nur lesend.
 
     name: next, list, long, ls, minimal, newest, oldest, overdue, ready, blocked,
     blocking, unblocked, waiting, active, completed, recurring, all, summary,
     timesheet, calendar, history.{daily,weekly,monthly,annual},
     ghistory.{…}, burndown.{…}
+
+    width: Breite in Zeichen (40–400), Standard 160. Grafiken füllen die Breite aus.
     """
+    if width is not None and not 40 <= width <= 400:
+        raise ToolError("width muss zwischen 40 und 400 liegen")
     app = _app(ctx)
     inp = _validate(FilterInput, filter_expr=filter_expr)
-    return _call(app.tw.report, name, _filter_args(app.tw, inp.filter_expr))
+    return _call(app.tw.report, name, _filter_args(app.tw, inp.filter_expr), width)
 
 
 @mcp.tool(annotations=READ)

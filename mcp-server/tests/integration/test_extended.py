@@ -99,6 +99,22 @@ class TestMoreAttributesAndCommands:
         with pytest.raises(TaskwarriorError, match="nicht erlaubter Bericht"):
             isolated_client.report("purge")
 
+    def test_report_has_no_escape_codes(self, isolated_client: TaskwarriorClient):
+        # Taskwarrior unterstreicht Überschriften auch bei rc.color=off
+        isolated_client.add_task("Ohne Steuerzeichen", project="Bericht")
+        for name in ("summary", "next", "history.monthly"):
+            assert "\x1b" not in isolated_client.report(name), name
+
+    def test_list_report_has_column_headers(self, isolated_client: TaskwarriorClient):
+        # rc.verbose=nothing unterdrückt sonst die Spaltenköpfe
+        isolated_client.add_task("Mit Spaltenkopf")
+        assert "Description" in isolated_client.report("next")
+
+    def test_report_width(self, isolated_client: TaskwarriorClient):
+        isolated_client.add_task("Schmaler Bericht")
+        lines = isolated_client.report("ghistory.monthly", width=60).splitlines()
+        assert max(len(line) for line in lines) <= 60
+
 
 @requires_taskwarrior
 class TestConfigAndContexts:
