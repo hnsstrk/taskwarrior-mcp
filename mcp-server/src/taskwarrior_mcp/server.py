@@ -239,6 +239,7 @@ async def task_list(
     status: str = "pending",
     limit: int | None = None,
     sort: str = "urgency",
+    fields: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Liste Tasks mit optionalen Filtern auf.
 
@@ -249,7 +250,11 @@ async def task_list(
     status: pending (Standard), waiting, completed, deleted, recurring (Vorlagen)
     sort: urgency (Standard, höchste zuerst wie `task next`), due, entry, modified, none
     limit: Höchstzahl der Tasks; ohne Angabe gilt TW_MCP_DEFAULT_LIMIT.
+    fields: nur diese Attribute zurückgeben (uuid immer), z. B. ["description", "end"];
+      spart bei vielen Tasks mit langen Notizen Platz.
     """
+    if fields is not None and not all(f.replace("_", "").replace(".", "").isalnum() for f in fields):
+        raise ToolError("fields: nur Attributnamen aus Buchstaben, Ziffern, _ und .")
     app = _app(ctx)
     inp = _validate(
         TaskListInput,
@@ -269,7 +274,11 @@ async def task_list(
     tasks = _call(app.tw.export_tasks, args)
     if inp.sort != "none":
         tasks.sort(key=_SORT_KEYS[inp.sort])
-    return tasks[: inp.limit]
+    tasks = tasks[: inp.limit]
+    if fields is not None:
+        keep = set(fields) | {"uuid"}
+        tasks = [{k: v for k, v in t.items() if k in keep} for t in tasks]
+    return tasks
 
 
 @mcp.tool(annotations=READ)

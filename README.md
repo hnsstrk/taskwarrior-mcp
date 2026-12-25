@@ -206,7 +206,7 @@ claude mcp add --transport stdio --scope user taskwarrior \
 
 | Tool | Description |
 |------|-------------|
-| `task_list` | List tasks with filters (project, tags, status incl. `waiting`/`completed`/`deleted`/`recurring`, filter expression); sorted by urgency, due, entry or modified |
+| `task_list` | List tasks with filters (project, tags, status incl. `waiting`/`completed`/`deleted`/`recurring`, filter expression); sorted by urgency, due, entry or modified; optional `fields` returns only the named attributes |
 | `task_get` | Retrieve a single task by UUID (supports UUID prefixes, min. 8 chars) |
 | `task_info` | Detail view of a task incl. urgency breakdown and change history |
 | `task_count` | Count tasks matching a filter |

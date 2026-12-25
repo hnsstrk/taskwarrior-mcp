@@ -129,6 +129,15 @@ class TestProtocol:
         assert invalid.is_error and "Ungültige Eingabe" in invalid.content[0].text
         assert unknown.is_error and "nicht gefunden" in unknown.content[0].text
 
+    async def test_list_fields(self, server_env: Path):
+        async with Client(mcp) as client:
+            await client.call_tool("task_add", {"description": "Mit Feldern", "project": "P"})
+            slim = await client.call_tool("task_list", {"fields": ["description"]})
+            wrong = await client.call_tool("task_list", {"fields": ["a;b"]})
+        (task,) = slim.structured_content["result"]
+        assert set(task) == {"uuid", "description"}
+        assert wrong.is_error and "fields" in wrong.content[0].text
+
     async def test_report_width_checked(self, server_env: Path):
         async with Client(mcp) as client:
             await client.call_tool("task_add", {"description": "Im Bericht"})

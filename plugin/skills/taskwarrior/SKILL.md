@@ -7,7 +7,7 @@ description: "Taskwarrior task management. Use when the user discusses tasks, to
 ## MCP Tools (Server: taskwarrior)
 
 ### Lesen (nur lesend)
-- `task_list(filter_expr?, project?, tags?, status?, limit?, sort?)` — Tasks filtern; status: pending (Standard), waiting, completed, deleted, recurring; sort: urgency (Standard), due, entry, modified, none
+- `task_list(filter_expr?, project?, tags?, status?, limit?, sort?, fields?)` — Tasks filtern; status: pending (Standard), waiting, completed, deleted, recurring; sort: urgency (Standard), due, entry, modified, none; fields: nur diese Attribute (uuid immer), spart Platz bei langen Notizen
 - `task_get(uuid)` — Einzelnen Task per UUID abrufen
 - `task_info(uuid)` — Detailansicht mit Dringlichkeits-Rechnung und Änderungsverlauf
 - `task_count(filter_expr?)` — Anzahl passender Tasks
